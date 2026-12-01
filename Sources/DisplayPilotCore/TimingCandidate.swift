@@ -3,11 +3,66 @@ import Foundation
 extension EDID {
   /// Offline DisplayID-only filtering. Other timing sources require separate review.
   public func filteringDetailedTimings(maxHz: Double, maxMHz: Double) throws -> (EDID, [Int]) {
+    try filterTimings(maxHz: maxHz, maxMHz: maxMHz, includeDTD: false)
+  }
+
+  public func filteringDisplayTimings(maxHz: Double, maxMHz: Double) throws -> (EDID, [Int]) {
+    try filterTimings(maxHz: maxHz, maxMHz: maxMHz, includeDTD: true)
+  }
+
+  private func filterTimings(maxHz: Double, maxMHz: Double, includeDTD: Bool) throws -> (EDID, [Int]) {
     guard maxHz.isFinite, maxMHz.isFinite, maxHz > 0, maxMHz > 0 else {
       throw PilotError("limits must be positive finite numbers")
     }
     var output = data
     var removed = [Int]()
+    if includeDTD {
+      // Keep the first base DTD and preserve the ordinal of every retained DTD.
+      func trim(_ slots: [Int], protected: Int, base: Bool) throws {
+        var dropping = false
+        var ordinal = 0
+        for p in slots where data[p] != 0 || data[p + 1] != 0 {
+          let clock = Double(Int(data[p]) + 256 * Int(data[p + 1])) * 10000
+          func total(_ i: Int) -> Int {
+            let high = Int(data[i + 2])
+            return Int(data[i]) + Int(data[i + 1]) + 256 * ((high >> 4) + (high & 15))
+          }
+          let pixels = total(p + 2) * total(p + 5)
+          guard pixels > 0, data[p + 17] & 0x80 == 0 else {
+            throw PilotError("invalid or interlaced DTD at byte \(p) requires review")
+          }
+          if clock > maxMHz * 1e6 || clock / Double(pixels) > maxHz {
+            guard ordinal >= protected else { throw PilotError("preferred/native DTD at byte \(p) exceeds limits") }
+            dropping = true
+            removed.append(p)
+            output.replaceSubrange(p..<p + 18, with: Data(repeating: 0, count: 18))
+            if base { output[p + 3] = 0x10 } // EDID dummy descriptor
+          } else if dropping {
+            throw PilotError("removal would renumber a retained DTD at byte \(p)")
+          }
+          ordinal += 1
+        }
+      }
+      try trim([54,72,90,108], protected: 1, base: true)
+      for start in stride(from: 128, to: data.count, by: 128) where data[start] == 2 {
+        let offset = Int(data[start + 2])
+        if offset == 0 { continue }
+        guard data[start + 1] == 3, (4...127).contains(offset) else { throw PilotError("unsupported CTA layout") }
+        var p = start + 4
+        while p < start + offset {
+          let count = Int(data[p] & 31)
+          guard p + count < start + offset else { throw PilotError("invalid CTA data block size") }
+          if data[p] >> 5 == 7, count > 0, [0x0d, 0x22].contains(data[p + 1]) {
+            throw PilotError("CTA timing references require manual review")
+          }
+          p += count + 1
+        }
+        let slots = stride(from: start + offset, to: start + 127, by: 18).filter { $0 + 18 <= start + 127 }
+        try trim(slots, protected: Int(data[start + 3] & 15), base: false)
+        output[start + 127] = 0 &- output[start..<start + 127].reduce(0 as UInt8, &+)
+      }
+      output[127] = 0 &- output[..<127].reduce(0 as UInt8, &+)
+    }
     for start in stride(from: 128, to: data.count, by: 128) {
       guard data[start] == 0x70 else { continue }
       let version = data[start + 1]
@@ -67,7 +122,7 @@ extension EDID {
       output[check] = 0 &- output[(start + 1)..<check].reduce(0 as UInt8, &+)
       output[start + 127] = 0 &- output[start..<start + 127].reduce(0 as UInt8, &+)
     }
-    guard !removed.isEmpty else { throw PilotError("no DisplayID detailed timings exceed these limits") }
+    guard !removed.isEmpty else { throw PilotError("no supported detailed timings exceed these limits") }
     return (try EDID(output), removed)
   }
 }

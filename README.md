@@ -46,6 +46,8 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 
 ### 离线分析未知型号
 
+主分支提供 `displaypilot filter-timings INPUT MAX_HZ MAX_MHZ OUTPUT`，可同时检查基础块、CTA 详细时序和 DisplayID 详细时序，生成供审查的候选 EDID。它保留首条基础详细时序和 CTA 原生时序，遇到需要重排保留条目的情况会停止。CTA 视频格式码、范围描述符和其他时序来源仍需单独核对。输出的偏移量对应输入文件，命令不修改当前显示状态。
+
 `displaypilot filter-displayid INPUT MAX_HZ MAX_MHZ OUTPUT` 用用户指定的刷新率与像素时钟上限过滤 DisplayID 1.2/1.3 Type I、2.0 Type VII 标准长度逐行时序。它保留其余 EDID 块，输出删除条目的绝对偏移量，重新计算两层校验和。基础块和 CTA 块中的时序仍需审核；命令仅生成本地候选文件。请按目标机器和接口确定时钟上限。从 preview.2 起，下载包内已包含此命令。
 
 ## 从源码构建

@@ -48,6 +48,37 @@ final class TimingCandidateTests: XCTestCase {
     }
   }
 
+  func testBaseAndCTADetailedTimings() throws {
+    var bytes = try input().data
+    func timing(_ pos: Int, _ units: Int) {
+      // 800x600 with totals 1000x650, pixel clock in units of 10 kHz.
+      bytes.replaceSubrange(pos..<pos + 8, with: [
+        UInt8(truncatingIfNeeded: units), UInt8(units >> 8), 32, 200, 0x30, 88, 50, 0x20,
+      ])
+    }
+    func checked() throws -> EDID {
+      for start in [0,128] {
+        bytes[start + 127] = 0 &- bytes[start..<start + 127].reduce(0 as UInt8, &+)
+      }
+      return try EDID(bytes)
+    }
+    timing(54,3900)
+    timing(72,7800)
+    timing(132,3900)
+    timing(150,7800)
+    bytes[131] = 1
+    let (result, offsets) = try checked().filteringDisplayTimings(maxHz: 65, maxMHz: 300)
+    XCTAssertEqual(offsets,[72,150,284])
+    XCTAssertEqual(result.data[75],0x10)
+    XCTAssertEqual(result.data[150..<168],Data(repeating: 0, count: 18))
+    XCTAssertEqual(result.data[132..<150],bytes[132..<150])
+    bytes[131] = 2
+    XCTAssertThrowsError(try checked().filteringDisplayTimings(maxHz: 65, maxMHz: 300))
+    bytes[131] = 1
+    timing(90,3900)
+    XCTAssertThrowsError(try checked().filteringDisplayTimings(maxHz: 65, maxMHz: 300))
+  }
+
   func testInvalidLimitsAndEmptyOrUnchangedResult() throws {
     let source = try input()
     for limits in [(Double.nan,200.0),(60.0,Double.infinity),(30.0,300.0),(144.0,300.0)] {
