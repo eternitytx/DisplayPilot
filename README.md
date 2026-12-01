@@ -2,6 +2,12 @@
 
 DisplayPilot 是面向 Apple 芯片 Mac 的 外接显示器菜单栏工具。它显示当前缩放和刷新率，在硬件支持时调节背光、对比度和 RGB 增益，并可为经过验证的显示器限制 EDID 时序。
 
+## 下载
+
+[下载 Apple Silicon 预览版（DMG）](https://github.com/liupei86/DisplayPilot/releases/download/v1.3.7-preview.1/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/liupei86/DisplayPilot/releases/tag/v1.3.7-preview.1)
+
+当前预览包使用临时签名，首次打开可能被 Gatekeeper 拦截。需要在组织管理的 Mac 上使用时，请遵循管理员的安装策略。已验证配置见下表。
+
 ## 安装和首次使用
 
 正式分发包名为 `DisplayPilot-macOS-arm64.dmg`。打开磁盘映像，将 DisplayPilot 拖到 Applications，然后从「应用程序」打开。面板位于菜单栏。亮度快捷键需要辅助功能权限，菜单栏滑块可单独使用。文件名含 `preview` 的构建供开发验证，使用临时签名。
@@ -36,3 +42,5 @@ sh release.sh --preview
 ```
 
 预览版磁盘映像和 SHA-256 文件生成于 `dist/`。可用 `DISPLAYPILOT_BUILD_CACHE` 指定构建缓存路径。正式构建前在本机钥匙串配置 Developer ID Application 证书和 notarytool 凭据，设置 `DISPLAYPILOT_SIGN_IDENTITY` 与 `DISPLAYPILOT_NOTARY_PROFILE`，运行 `sh release.sh`。正式脚本执行签名、公证、装订和 Gatekeeper 检查，成功后生成分发文件。
+
+GitHub Actions 构建模板位于 `ci/build.yml`。仓库维护者可以将其放入 `.github/workflows/build.yml` 启用。
