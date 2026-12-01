@@ -42,6 +42,14 @@ do {
     try Screen.ktc().edid.data.write(
       to: URL(fileURLWithPath: args[1]), options: .withoutOverwriting)
   case ("inspect", 2): print(try file(args[1]).summary())
+  case ("filter-displayid", 5):
+    guard let hz = Double(args[2]), let mhz = Double(args[3]) else {
+      throw PilotError("usage: filter-displayid INPUT MAX_HZ MAX_MHZ OUTPUT")
+    }
+    let (candidate, offsets) = try file(args[1]).filteringDetailedTimings(maxHz: hz, maxMHz: mhz)
+    try candidate.data.write(to: URL(fileURLWithPath: args[4]), options: .withoutOverwriting)
+    print("Removed DisplayID timings at", offsets.map { String(format: "0x%04x", $0) }.joined(separator: ", "))
+    print("Offline candidate. Base and CTA timings still require review; pipe allocation is unverified.")
   case ("patch", 3):
     try file(args[1]).cap144().data.write(
       to: URL(fileURLWithPath: args[2]), options: .withoutOverwriting)
@@ -115,7 +123,7 @@ do {
     }
   default:
     throw PilotError(
-      "list | modes | dump FILE | inspect FILE | patch IN OUT | apply FILE | reset | hz 60|120|144|160 | preset cap144|native160|solo | picture DISPLAY contrast|red|green|blue [VALUE] | daemon EDID | brightness [0-100] | ddc-scan [hex] | hud PERCENT | fix-independent [id]"
+      "list | modes | dump FILE | inspect FILE | filter-displayid IN MAX_HZ MAX_MHZ OUT | patch IN OUT | apply FILE | reset | hz 60|120|144|160 | preset cap144|native160|solo | picture DISPLAY contrast|red|green|blue [VALUE] | daemon EDID | brightness [0-100] | ddc-scan [hex] | hud PERCENT | fix-independent [id]"
     )
   }
 } catch {

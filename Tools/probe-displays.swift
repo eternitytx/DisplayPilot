@@ -72,6 +72,26 @@ try visit("IOMobileFramebuffer") { node,path in
     row["width"] = h?["Active"]; row["height"] = v?["Active"]
     row["hz"] = (v?["PreciseSyncRate"] as? Double).map { $0/65536 }
     for key in ["IsSplit","HorizontalPipeCount","VerticalPipeCount"] { row[key] = mode[key] }
+    // Driver-reported candidates, not evidence that a monitor accepted a mode.
+    if controller(path) != nil {
+        row["singlePipeTimings"] = entries.compactMap { timing -> [String: Any]? in
+            guard timing["HorizontalPipeCount"] as? Int == 1,
+                  timing["VerticalPipeCount"] as? Int == 1,
+                  timing["IsSplit"] as? Bool == false,
+                  let horizontal = timing["HorizontalAttributes"] as? [String: Any],
+                  let vertical = timing["VerticalAttributes"] as? [String: Any],
+                  let width = horizontal["Active"] as? Int, width > 0,
+                  let height = vertical["Active"] as? Int, height > 0,
+                  let ht = horizontal["Total"] as? Int, ht >= width,
+                  let vt = vertical["Total"] as? Int, vt >= height,
+                  let precise = vertical["PreciseSyncRate"] as? Double, precise > 0,
+                  let timingID = timing["ID"] as? Int else { return nil }
+            let hz = precise / 65536
+            return ["width":width, "height":height, "hz":hz,
+                    "estimatedPixelMHz":Double(ht) * Double(vt) * hz / 1e6,
+                    "active":timingID == id, "timingID":timingID]
+        }
+    }
     if let key = controller(path) {
         let matches = displays.filter { $0["controller"] as? String == key && $0["file"] != nil }
         if matches.count == 1 { row["edidFile"] = matches[0]["file"] }
@@ -81,4 +101,33 @@ try visit("IOMobileFramebuffer") { node,path in
 let report: [String:Any] = ["captured":ISO8601DateFormatter().string(from:Date()),"system":ProcessInfo.processInfo.operatingSystemVersionString,"displays":displays,"timings":timings,"notes":notes]
 let json = try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys])
 try json.write(to:dir.appendingPathComponent("report.json"))
+var summary = ["DisplayPilot 显示兼容性摘要", ProcessInfo.processInfo.operatingSystemVersionString]
+let readable = displays.filter { $0["file"] != nil }
+if readable.isEmpty { summary.append("本次未读取到外接显示器 EDID。") }
+for screen in readable {
+    // Do not copy binary serial numbers, registry paths or EDID hashes into the summary.
+    let rawName = screen["name"] as? String ?? "外接显示器"
+    let name = rawName.components(separatedBy: .controlCharacters).joined()
+    summary.append("\n显示器：\(name)")
+    let associated = timings.filter { ($0["edidFile"] as? String) == (screen["file"] as? String) }
+    guard associated.count == 1, let current = associated.first,
+          let width = current["width"] as? Int, let height = current["height"] as? Int,
+          let hz = current["hz"] as? Double else {
+        summary.append("未能唯一对应当前物理时序。")
+        continue
+    }
+    summary.append(String(format: "当前输出：%d × %d，%.3f Hz", width, height, hz))
+    if let hp = current["HorizontalPipeCount"] as? Int, let vp = current["VerticalPipeCount"] as? Int,
+       let split = current["IsSplit"] as? Bool {
+        summary.append("驱动管线：\(hp) × \(vp)，拆分：\(split ? "是" : "否")")
+    }
+    let modes = current["singlePipeTimings"] as? [[String: Any]] ?? []
+    let rates = Set(modes.compactMap { mode -> String? in
+        guard mode["width"] as? Int == width, mode["height"] as? Int == height,
+              let f = mode["hz"] as? Double else { return nil }
+        return String(format: "%.3f", f)
+    }).sorted { (Double($0) ?? 0) < (Double($1) ?? 0) }
+    if !rates.isEmpty { summary.append("同分辨率下驱动列为单管线的刷新率（Hz）："+rates.joined(separator: "、")) }
+}
+try summary.joined(separator: "\n").write(to: dir.appendingPathComponent("summary.txt"), atomically:true, encoding:.utf8)
 print(dir.path)

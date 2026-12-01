@@ -1,10 +1,10 @@
 # DisplayPilot
 
-DisplayPilot 是面向 Apple 芯片 Mac 的 外接显示器菜单栏工具。它显示当前缩放和刷新率，在硬件支持时调节背光、对比度和 RGB 增益，并可为经过验证的显示器限制 EDID 时序。
+DisplayPilot 是面向 Apple 芯片 Mac 的外接显示器菜单栏工具。它显示当前缩放和刷新率，在硬件支持时调节背光、对比度和 RGB 增益，并可为经过验证的显示器限制 EDID 时序。
 
 ## 下载
 
-[下载 Apple Silicon 预览版（DMG）](https://github.com/liupei86/DisplayPilot/releases/download/v1.3.7-preview.1/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/liupei86/DisplayPilot/releases/tag/v1.3.7-preview.1)
+[下载 Apple Silicon 预览版（DMG）](https://github.com/liupei86/DisplayPilot/releases/download/v1.3.7-preview.2/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/liupei86/DisplayPilot/releases/tag/v1.3.7-preview.2)
 
 当前预览包使用临时签名，首次打开可能被 Gatekeeper 拦截。需要在组织管理的 Mac 上使用时，请遵循管理员的安装策略。已验证配置见下表。
 
@@ -32,6 +32,12 @@ DisplayPilot 是面向 Apple 芯片 Mac 的 外接显示器菜单栏工具。它
 ```
 
 在菜单栏设置的「诊断 → 导出显示报告…」中选择保存文件夹即可，无需安装 Swift。命令行入口为 `/Applications/DisplayPilot.app/Contents/Helpers/displaypilot-probe`。开发者也可运行 `swift Tools/probe-displays.swift` 导出当前有效 EDID 和驱动时序。报告写入当前目录下新建的 DisplayProbe 文件夹。分享前请检查 EDID 中的设备序列号等标识。
+
+报告中的 `summary.txt` 适合分享；它列出驱动报告的管线数和当前分辨率下的候选刷新率，省略 EDID 指纹、序列号字段和注册表路径。显示器是否真正出图仍需要人眼确认。
+
+### 离线分析未知型号
+
+`displaypilot filter-displayid INPUT MAX_HZ MAX_MHZ OUTPUT` 用用户指定的刷新率与像素时钟上限过滤 DisplayID 1.2/1.3 Type I、2.0 Type VII 标准长度逐行时序。它保留其余 EDID 块，输出删除条目的绝对偏移量，重新计算两层校验和。基础块和 CTA 块中的时序仍需审核；命令仅生成本地候选文件。请按目标机器和接口确定时钟上限。此命令包含在 preview.2 下载包中。
 
 ## 从源码构建
 
