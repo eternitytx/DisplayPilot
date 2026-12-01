@@ -6,7 +6,7 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 
 ## 下载
 
-[下载 Apple Silicon 预览版（DMG）](https://github.com/liupei86/DisplayPilot/releases/download/v1.3.7-preview.2/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/liupei86/DisplayPilot/releases/tag/v1.3.7-preview.2)
+[下载 Apple Silicon 预览版（DMG）](https://github.com/liupei86/DisplayPilot/releases/download/v1.3.7-preview.3/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/liupei86/DisplayPilot/releases/tag/v1.3.7-preview.3)
 
 当前预览包使用临时签名，首次打开可能被 Gatekeeper 拦截。需要在组织管理的 Mac 上使用时，请遵循管理员的安装策略。已验证配置见「兼容范围」。
 
@@ -23,7 +23,7 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 | 亮度和调色 | macOS 提供匹配的显示服务，且显示器响应相应 DDC/CI 指令 |
 | 限制单显示管线 | 当前自动配置匹配已验证的 KTC M27P6S EDID 指纹。其他型号、接口和固件需分别测试 |
 
-主分支匹配 HDMI 和 USB-C 的已验证配置时，允许 EDID 基础块中的四字节序列号因设备而异；修补会保留本机序列号。当前下载的 preview.2 仍使用完整 EDID 指纹。
+从 preview.3 起，匹配 HDMI 和 USB-C 的已验证配置时，允许 EDID 基础块中的四字节序列号因设备而异；修补会保留本机序列号。
 
 芯片架构覆盖与具体机型的实屏验证是两项独立的检查。USB‑C、HDMI 和扩展坞可能提供不同的显示能力。系统回读成功后，仍需确认显示器面板实际有画面。
 
@@ -44,7 +44,7 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 
 ### 离线分析未知型号
 
-`displaypilot filter-displayid INPUT MAX_HZ MAX_MHZ OUTPUT` 用用户指定的刷新率与像素时钟上限过滤 DisplayID 1.2/1.3 Type I、2.0 Type VII 标准长度逐行时序。它保留其余 EDID 块，输出删除条目的绝对偏移量，重新计算两层校验和。基础块和 CTA 块中的时序仍需审核；命令仅生成本地候选文件。请按目标机器和接口确定时钟上限。此命令包含在 preview.2 下载包中。
+`displaypilot filter-displayid INPUT MAX_HZ MAX_MHZ OUTPUT` 用用户指定的刷新率与像素时钟上限过滤 DisplayID 1.2/1.3 Type I、2.0 Type VII 标准长度逐行时序。它保留其余 EDID 块，输出删除条目的绝对偏移量，重新计算两层校验和。基础块和 CTA 块中的时序仍需审核；命令仅生成本地候选文件。请按目标机器和接口确定时钟上限。从 preview.2 起，下载包内已包含此命令。
 
 ## 从源码构建
 
