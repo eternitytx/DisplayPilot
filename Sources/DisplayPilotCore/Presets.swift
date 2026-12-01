@@ -8,18 +8,16 @@ public enum Presets {
     try GuardPolicy.transaction {
       let screen = try Screen.ktc()
       let oldHDR = try screen.hdr()
-      let wasPaused = GuardPolicy.isPaused
       guard let oldMode = CGDisplayCopyDisplayMode(try screen.cgID()) else {
         throw PilotError("missing starting mode")
       }
       do {
         let solo = name == "solo"
         if name != "cap144" {
-          try GuardPolicy.paused(true)
-          if screen.edid.capState != false { try screen.configure(nil) }
+          // Factory-identical bytes can also be supplied by a virtual override.
+          try screen.configure(nil)
         } else {
           if screen.edid.capState != true { try screen.configure(screen.edid.cap144()) }
-          try GuardPolicy.paused(false)
         }
         let hz = name == "cap144" ? 144.0 : 160.0
         let width = solo ? 2560 : oldMode.width
@@ -58,6 +56,8 @@ public enum Presets {
         else {
           throw PilotError("refresh rate did not remain active")
         }
+        // The transaction lock excludes the daemon until mode verification completes.
+        try GuardPolicy.paused(name != "cap144")
       } catch let failure {
         do {
           let current = try Screen.ktc()
@@ -80,7 +80,6 @@ public enum Presets {
             } catch { restoreError = error }
           }
           if let restoreError { throw restoreError }
-          try GuardPolicy.paused(wasPaused)
         } catch { throw PilotError("\(failure); rollback incomplete: \(error)") }
         throw PilotError("\(failure); previous display settings restored")
       }

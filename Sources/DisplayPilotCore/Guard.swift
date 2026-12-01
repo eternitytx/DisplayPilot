@@ -18,7 +18,6 @@ public enum GuardPolicy {
     defer { flock(fd, LOCK_UN) }
     return try body()
   }
-  static var isPaused: Bool { FileManager.default.fileExists(atPath: pause.path) }
   public static func paused(_ yes: Bool) throws {
     if yes {
       try Data().write(to: pause, options: .atomic)
