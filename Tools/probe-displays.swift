@@ -28,6 +28,41 @@ func controller(_ path: String) -> String? {
     }
     return nil
 }
+func singlePipeCandidate(_ timing: [String: Any], activeID id: Int) -> [String: Any]? {
+    guard timing["IsVirtual"] as? Bool == false,
+          timing["IsInterlaced"] as? Bool == false,
+          timing["HorizontalPipeCount"] as? Int == 1,
+          timing["VerticalPipeCount"] as? Int == 1,
+          timing["IsSplit"] as? Bool == false,
+          let horizontal = timing["HorizontalAttributes"] as? [String: Any],
+          let vertical = timing["VerticalAttributes"] as? [String: Any],
+          let width = horizontal["Active"] as? Int, width > 0,
+          let height = vertical["Active"] as? Int, height > 0,
+          let ht = horizontal["Total"] as? Int, ht >= width,
+          let vt = vertical["Total"] as? Int, vt >= height,
+          let precise = (vertical["PreciseSyncRate"] as? NSNumber)?.doubleValue, precise.isFinite, precise > 0,
+          let timingID = timing["ID"] as? Int else { return nil }
+    let hz = precise / 65536
+    var candidate: [String: Any] = ["width":width, "height":height, "hz":hz,
+            "estimatedPixelMHz":Double(ht) * Double(vt) * hz / 1e6,
+            "active":timingID == id, "timingID":timingID]
+    // Only join colors explicitly attached to this timing. These are driver codes.
+    if let modes = timing["ColorModes"] as? [[String: Any]],
+       let unsafe = timing["UnsafeColorElementIDs"] as? [Int] {
+        let dscRequired = timing["DSCRequiredColorElementIDs"] as? [Int]
+        candidate["driverColorModes"] = modes.compactMap { mode -> [String: Any]? in
+            guard let colorID = mode["ID"] as? Int, !unsafe.contains(colorID),
+                  mode["IsVirtual"] as? Bool == false else { return nil }
+            var color: [String: Any] = ["id": colorID]
+            for key in ["Depth", "EOTF", "DynamicRange", "PixelEncoding"] {
+                color[key] = mode[key] as? Int
+            }
+            color["requiresDSC"] = dscRequired?.contains(colorID)
+            return color
+        }
+    }
+    return candidate
+}
 typealias Create = @convention(c) (CFAllocator?, io_service_t) -> Unmanaged<CFTypeRef>?
 typealias CopyEDID = @convention(c) (CFTypeRef, UnsafeMutablePointer<Unmanaged<CFData>?>) -> IOReturn
 
@@ -74,23 +109,7 @@ try visit("IOMobileFramebuffer") { node,path in
     for key in ["IsSplit","HorizontalPipeCount","VerticalPipeCount"] { row[key] = mode[key] }
     // Driver-reported candidates, not evidence that a monitor accepted a mode.
     if controller(path) != nil {
-        row["singlePipeTimings"] = entries.compactMap { timing -> [String: Any]? in
-            guard timing["HorizontalPipeCount"] as? Int == 1,
-                  timing["VerticalPipeCount"] as? Int == 1,
-                  timing["IsSplit"] as? Bool == false,
-                  let horizontal = timing["HorizontalAttributes"] as? [String: Any],
-                  let vertical = timing["VerticalAttributes"] as? [String: Any],
-                  let width = horizontal["Active"] as? Int, width > 0,
-                  let height = vertical["Active"] as? Int, height > 0,
-                  let ht = horizontal["Total"] as? Int, ht >= width,
-                  let vt = vertical["Total"] as? Int, vt >= height,
-                  let precise = vertical["PreciseSyncRate"] as? Double, precise > 0,
-                  let timingID = timing["ID"] as? Int else { return nil }
-            let hz = precise / 65536
-            return ["width":width, "height":height, "hz":hz,
-                    "estimatedPixelMHz":Double(ht) * Double(vt) * hz / 1e6,
-                    "active":timingID == id, "timingID":timingID]
-        }
+        row["singlePipeTimings"] = entries.compactMap { singlePipeCandidate($0, activeID: id) }
     }
     if let key = controller(path) {
         let matches = displays.filter { $0["controller"] as? String == key && $0["file"] != nil }
@@ -121,13 +140,19 @@ for screen in readable {
        let split = current["IsSplit"] as? Bool {
         summary.append("驱动管线：\(hp) × \(vp)，拆分：\(split ? "是" : "否")")
     }
+    else { summary.append("驱动未完整报告当前管线数量或拆分状态。") }
     let modes = current["singlePipeTimings"] as? [[String: Any]] ?? []
     let rates = Set(modes.compactMap { mode -> String? in
         guard mode["width"] as? Int == width, mode["height"] as? Int == height,
               let f = mode["hz"] as? Double else { return nil }
         return String(format: "%.3f", f)
     }).sorted { (Double($0) ?? 0) < (Double($1) ?? 0) }
-    if !rates.isEmpty { summary.append("同分辨率下驱动列为单管线的刷新率（Hz）："+rates.joined(separator: "、")) }
+    if rates.isEmpty {
+        summary.append("当前分辨率未取得可确认的单管线逐行时序。")
+    } else {
+        summary.append("同分辨率下驱动列为单管线的逐行时序（Hz）：" + rates.joined(separator: "、"))
+        summary.append("这些刷新率的 HDR 可用性和实际输出色深仍需逐一验证。")
+    }
 }
 try summary.joined(separator: "\n").write(to: dir.appendingPathComponent("summary.txt"), atomically:true, encoding:.utf8)
 print(dir.path)
