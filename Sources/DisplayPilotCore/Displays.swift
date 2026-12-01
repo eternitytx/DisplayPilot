@@ -37,18 +37,34 @@ public struct Screen {
       guard copy(av, &data) == 0, let bytes = data?.takeRetainedValue(),
         IORegistryEntryGetPath(n, kIOServicePlane, &path) == 0
       else { continue }
-      screens.append(Screen(av: av, path: String(cString: path), edid: try EDID(bytes as Data)))
+      let registryPath = String(cString: path)
+      do {
+        screens.append(Screen(av: av, path: registryPath, edid: try EDID(bytes as Data)))
+      } catch {
+        FileHandle.standardError.write(Data("Skipping invalid EDID at \(registryPath): \(error)\n".utf8))
+      }
     }
     return screens
   }
   /// CoreGraphics also reports displays without an Apple Silicon AV service.
   public static func inventory() throws -> [(id: CGDirectDisplayID, device: Screen?)] {
-    let devices = (try? all()) ?? []
+    return try inventory(devices: (try? all()) ?? [])
+  }
+  public static func inventory(devices: [Screen]) throws -> [(id: CGDirectDisplayID, device: Screen?)] {
     let ids = try externalDisplayIDs()
     return ids.map { id in
       let matches = devices.filter { (try? $0.cgID()) == id }
       return (id, matches.count == 1 ? matches[0] : nil)
     }
+  }
+
+  /// Select an AV service by its complete EDID name or registry path.
+  public static func matching(_ selector: String, in devices: [Screen]) throws -> Screen {
+    let matches = devices.filter { $0.path == selector || $0.edid.name == selector }
+    guard !selector.isEmpty, matches.count == 1 else {
+      throw PilotError("expected one external display matching '\(selector)', found \(matches.count); use its exact registry path if names repeat")
+    }
+    return matches[0]
   }
 
   public static func ktc() throws -> Screen {

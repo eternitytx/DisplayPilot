@@ -5,10 +5,13 @@ import Foundation
 var args = Array(CommandLine.arguments.dropFirst())
 func file(_ arg: String) throws -> EDID { try EDID(Data(contentsOf: URL(fileURLWithPath: arg))) }
 do {
+  var readSelector: String?
+  let readCommand = args.first == "dump" || args.first == "modes"
   if let i = args.firstIndex(of: "--match") {
-    guard i + 1 < args.count, args[i + 1] == "M27P6S" else {
-      throw PilotError("supported target is M27P6S")
+    guard i + 1 < args.count, !args[i + 1].isEmpty, !args[i + 1].hasPrefix("--"), readCommand || args[i + 1] == "M27P6S" else {
+      throw PilotError("dump and modes accept an external display name or path; this command requires M27P6S")
     }
+    readSelector = args[i + 1]
     args.removeSubrange(i...i + 1)
   }
   if let i = args.firstIndex(of: "--max-hz") {
@@ -22,9 +25,15 @@ do {
   {
     args.remove(at: i)
   }
+  func readTarget() throws -> Screen {
+    if let readSelector { return try Screen.matching(readSelector, in: Screen.all()) }
+    return try Screen.ktc()
+  }
   switch (args.first, args.count) {
   case ("list", 1):
-    for (id, device) in try Screen.inventory() {
+    let devices = (try? Screen.all()) ?? []
+    let inventory = try Screen.inventory(devices: devices)
+    for (id, device) in inventory {
       guard let s = device else {
         print("Display id=\(id)", CGDisplayCopyDisplayMode(id).map(Screen.describe) ?? "no-mode",
               "hardware-controls=unavailable")
@@ -37,9 +46,13 @@ do {
         "path=\(s.path)", "sha256=" + s.edid.hash, "active=\(CGDisplayIsActive(id))",
         CGDisplayCopyDisplayMode(id).map(Screen.describe) ?? "no-mode")
     }
-  case ("modes", 1): for m in try Screen.ktc().modes() { print(Screen.describe(m)) }
+    let pairedPaths = Set(inventory.compactMap { $0.device?.path })
+    for device in devices where !pairedPaths.contains(device.path) {
+      print(device.edid.name, "path=\(device.path)", "CoreGraphics-id=unresolved")
+    }
+  case ("modes", 1): for m in try readTarget().modes() { print(Screen.describe(m)) }
   case ("dump", 2):
-    try Screen.ktc().edid.data.write(
+    try readTarget().edid.data.write(
       to: URL(fileURLWithPath: args[1]), options: .withoutOverwriting)
   case ("inspect", 2): print(try file(args[1]).summary())
   case ("filter-displayid", 5):
@@ -123,7 +136,7 @@ do {
     }
   default:
     throw PilotError(
-      "list | modes | dump FILE | inspect FILE | filter-displayid IN MAX_HZ MAX_MHZ OUT | patch IN OUT | apply FILE | reset | hz 60|120|144|160 | preset cap144|native160|solo | picture DISPLAY contrast|red|green|blue [VALUE] | daemon EDID | brightness [0-100] | ddc-scan [hex] | hud PERCENT | fix-independent [id]"
+      "list | modes [--match NAME_OR_PATH] | dump [--match NAME_OR_PATH] FILE | inspect FILE | filter-displayid IN MAX_HZ MAX_MHZ OUT | patch IN OUT | apply FILE | reset | hz 60|120|144|160 | preset cap144|native160|solo | picture DISPLAY contrast|red|green|blue [VALUE] | daemon EDID | brightness [0-100] | ddc-scan [hex] | hud PERCENT | fix-independent [id]"
     )
   }
 } catch {
