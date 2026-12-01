@@ -6,7 +6,7 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 
 ## 下载
 
-[下载 Apple Silicon 预览版（DMG）](https://github.com/liupei86/DisplayPilot/releases/download/v1.3.7-preview.3/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/liupei86/DisplayPilot/releases/tag/v1.3.7-preview.3)
+[下载 Apple Silicon 预览版（DMG）](https://github.com/eternitytx/DisplayPilot/releases/download/v1.3.7-preview.3/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/eternitytx/DisplayPilot/releases/tag/v1.3.7-preview.3)
 
 当前预览包使用临时签名，首次打开可能被 Gatekeeper 拦截。需要在组织管理的 Mac 上使用时，请遵循管理员的安装策略。已验证配置见「兼容范围」。
 
