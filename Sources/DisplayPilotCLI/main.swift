@@ -5,14 +5,17 @@ import Foundation
 var args = Array(CommandLine.arguments.dropFirst())
 func file(_ arg: String) throws -> EDID { try EDID(Data(contentsOf: URL(fileURLWithPath: arg))) }
 do {
-  var readSelector: String?
-  let readCommand = args.first == "dump" || args.first == "modes"
+  var displaySelector: String?
   if let i = args.firstIndex(of: "--match") {
-    guard i + 1 < args.count, !args[i + 1].isEmpty, !args[i + 1].hasPrefix("--"), readCommand || args[i + 1] == "M27P6S" else {
-      throw PilotError("dump and modes accept an external display name or path; this command requires M27P6S")
+    guard i + 1 < args.count, !args[i + 1].isEmpty, !args[i + 1].hasPrefix("--") else {
+      throw PilotError("--match requires a display name or path")
     }
-    readSelector = args[i + 1]
+    displaySelector = args[i + 1]
     args.removeSubrange(i...i + 1)
+    let selectable = ["dump", "modes", "brightness", "hud", "ddc-scan"]
+    guard selectable.contains(args.first ?? "") || displaySelector == "M27P6S" else {
+      throw PilotError("this command supports M27P6S only")
+    }
   }
   if let i = args.firstIndex(of: "--max-hz") {
     guard args.first == "patch", i + 1 < args.count, args[i + 1] == "144" else {
@@ -25,8 +28,8 @@ do {
   {
     args.remove(at: i)
   }
-  func readTarget() throws -> Screen {
-    if let readSelector { return try Screen.matching(readSelector, in: Screen.all()) }
+  func selectedTarget() throws -> Screen {
+    if let displaySelector { return try Screen.matching(displaySelector, in: Screen.all()) }
     return try Screen.ktc()
   }
   switch (args.first, args.count) {
@@ -50,9 +53,9 @@ do {
     for device in devices where !pairedPaths.contains(device.path) {
       print(device.edid.name, "path=\(device.path)", "CoreGraphics-id=unresolved")
     }
-  case ("modes", 1): for m in try readTarget().modes() { print(Screen.describe(m)) }
+  case ("modes", 1): for m in try selectedTarget().modes() { print(Screen.describe(m)) }
   case ("dump", 2):
-    try readTarget().edid.data.write(
+    try selectedTarget().edid.data.write(
       to: URL(fileURLWithPath: args[1]), options: .withoutOverwriting)
   case ("inspect", 2): print(try file(args[1]).summary())
   case ("filter-displayid", 5), ("filter-timings", 5):
@@ -89,11 +92,11 @@ do {
   case ("preset", 2): try Presets.activate(args[1])
   case ("daemon", 2): try EDIDGuard(file(args[1])).run()
   case ("picture", 3), ("picture", 4):
-    let matches = try Screen.all().filter { $0.edid.name == args[1] }
+    let screen = try Screen.matching(args[1], in: Screen.all())
     let keys: [String: PictureControl] = [
       "contrast": .contrast, "red": .red, "green": .green, "blue": .blue,
     ]
-    guard matches.count == 1, let screen = matches.first, let control = keys[args[2]] else {
+    guard let control = keys[args[2]] else {
       throw PilotError("expected one display name and contrast|red|green|blue")
     }
     let value: PictureValue
@@ -104,13 +107,13 @@ do {
       value = try screen.picture(control)
     }
     print(value.current, value.maximum)
-  case ("brightness", 1): print(try Screen.ktc().getVCP(0x10))
+  case ("brightness", 1): print(try selectedTarget().getVCP(0x10))
   case ("brightness", 2):
     guard let v = Int(args[1]) else { throw PilotError("expected percentage") }
-    try Screen.ktc().brightness(v)
+    try selectedTarget().brightness(v)
   case ("hud", 2):
     guard let v = Int(args[1]) else { throw PilotError("expected percentage") }
-    try Screen.ktc().showBrightnessHUD(v)
+    try selectedTarget().showBrightnessHUD(v)
     RunLoop.current.run(until: Date().addingTimeInterval(0.5))
   case ("ddc-scan", 1), ("ddc-scan", 2):
     let codes: [UInt8]
@@ -120,7 +123,7 @@ do {
     } else {
       codes = Array(UInt8.min...UInt8.max)
     }
-    let target = try Screen.ktc()
+    let target = try selectedTarget()
     for code in codes {
       do { print(String(format: "%02x", code), try target.getVCP(code)) } catch {
         print(String(format: "%02x", code), error)
@@ -146,7 +149,7 @@ do {
     }
   default:
     throw PilotError(
-      "list | modes [--match NAME_OR_PATH] | dump [--match NAME_OR_PATH] FILE | inspect FILE | filter-displayid/filter-timings IN MAX_HZ MAX_MHZ OUT | candidate REPORT_JSON EFFECTIVE_BIN OUT | patch IN OUT | apply FILE | reset | hz 60|120|144|160 | preset cap144|native160|solo | picture DISPLAY contrast|red|green|blue [VALUE] | daemon EDID | brightness [0-100] | ddc-scan [hex] | hud PERCENT | fix-independent [id]"
+      "list | modes [--match NAME_OR_PATH] | dump [--match NAME_OR_PATH] FILE | inspect FILE | filter-displayid/filter-timings IN MAX_HZ MAX_MHZ OUT | candidate REPORT_JSON EFFECTIVE_BIN OUT | patch IN OUT | apply FILE | reset | hz 60|120|144|160 | preset cap144|native160|solo | picture DISPLAY contrast|red|green|blue [VALUE] | daemon EDID | brightness [--match NAME_OR_PATH] [0-100] | ddc-scan [--match NAME_OR_PATH] [hex] | hud [--match NAME_OR_PATH] PERCENT | fix-independent [id]"
     )
   }
 } catch {

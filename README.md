@@ -31,6 +31,8 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 
 Preview 4 的 CLI 支持按设备导出当前生效的 EDID。运行 `displaypilot list`，把输出中的完整显示器名称或注册表路径传给 `displaypilot dump --match "名称或路径" --out screen.bin`。同名设备请使用路径。`displaypilot modes --match "名称或路径"` 可列出能唯一关联到 CoreGraphics 的设备模式。这两个读取命令适用于系统提供可读 AV 服务的其他品牌显示器。
 
+主分支支持 `displaypilot brightness --match "名称或路径" 40`，对支持 DDC/CI 的 SDR 外屏设置 40% 背光。省略百分比可读取亮度的硬件原始值与最大值。`ddc-scan` 和 `hud` 使用相同的目标选项；现有脚本省略 `--match` 时仍使用 M27P6S。
+
 在菜单栏面板打开「设置 → 诊断 → 导出显示报告…」，选择保存位置即可，无需安装开发工具。每次导出会生成独立的 DisplayProbe 文件夹。
 
 命令行也可读取外接屏列表或导出报告：
