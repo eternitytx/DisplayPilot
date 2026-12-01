@@ -6,7 +6,7 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 
 ## 下载
 
-[下载 Apple Silicon 预览版（DMG）](https://github.com/eternitytx/DisplayPilot/releases/download/v1.3.7-preview.3/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/eternitytx/DisplayPilot/releases/tag/v1.3.7-preview.3)
+[下载 Apple Silicon 预览版（DMG）](https://github.com/eternitytx/DisplayPilot/releases/download/v1.3.7-preview.4/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/eternitytx/DisplayPilot/releases/tag/v1.3.7-preview.4)
 
 当前预览包使用临时签名，首次打开可能被 Gatekeeper 拦截。需要在组织管理的 Mac 上使用时，请遵循管理员的安装策略。已验证配置见「兼容范围」。
 
@@ -29,7 +29,7 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 
 ## 命令行和兼容性报告
 
-主分支 CLI 支持按设备导出当前生效的 EDID。运行 `displaypilot list`，把输出中的完整显示器名称或注册表路径传给 `displaypilot dump --match "名称或路径" --out screen.bin`。同名设备请使用路径。`displaypilot modes --match "名称或路径"` 可列出能唯一关联到 CoreGraphics 的设备模式。这两个读取命令适用于系统提供可读 AV 服务的其他品牌显示器。
+Preview 4 的 CLI 支持按设备导出当前生效的 EDID。运行 `displaypilot list`，把输出中的完整显示器名称或注册表路径传给 `displaypilot dump --match "名称或路径" --out screen.bin`。同名设备请使用路径。`displaypilot modes --match "名称或路径"` 可列出能唯一关联到 CoreGraphics 的设备模式。这两个读取命令适用于系统提供可读 AV 服务的其他品牌显示器。
 
 在菜单栏面板打开「设置 → 诊断 → 导出显示报告…」，选择保存位置即可，无需安装开发工具。每次导出会生成独立的 DisplayProbe 文件夹。
 
@@ -46,9 +46,9 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 
 ### 离线分析未知型号
 
-主分支的菜单栏应用导出报告时，会按显示器自动生成可供审查的 `candidate-N.bin`，并将匹配结果写入 `summary.txt`。独立运行 Swift 脚本时仅导出原始诊断资料。也可用 `displaypilot candidate report.json effective-1.bin candidate.bin` 自动选择过滤条件。前两个文件须取自同一次新版诊断导出。命令核对文件名、EDID 哈希和帧缓冲对应关系，在当前物理分辨率下选择驱动列为单管线且与 EDID 活动尺寸、总像素和刷新率相符的最高刷新率详细时序。输出用于离线审查；HDR、其他通告格式以及实际管线分配仍需验证。
+Preview 4 的菜单栏应用导出报告时，会按显示器自动生成可供审查的 `candidate-N.bin`，并将匹配结果写入 `summary.txt`。独立运行 Swift 脚本时仅导出原始诊断资料。也可用 `displaypilot candidate report.json effective-1.bin candidate.bin` 自动选择过滤条件。前两个文件须取自同一次新版诊断导出。命令核对文件名、EDID 哈希和帧缓冲对应关系，在当前物理分辨率下选择驱动列为单管线且与 EDID 活动尺寸、总像素和刷新率相符的最高刷新率详细时序。输出用于离线审查；HDR、其他通告格式以及实际管线分配仍需验证。
 
-主分支提供 `displaypilot filter-timings INPUT MAX_HZ MAX_MHZ OUTPUT`，可同时检查基础块、CTA 详细时序和 DisplayID 详细时序，生成供审查的候选 EDID。它保留首条基础详细时序和 CTA 原生时序，遇到需要重排保留条目的情况会停止。CTA 视频格式码、范围描述符和其他时序来源仍需单独核对。输出的偏移量对应输入文件，命令不修改当前显示状态。
+Preview 4 提供 `displaypilot filter-timings INPUT MAX_HZ MAX_MHZ OUTPUT`，可同时检查基础块、CTA 详细时序和 DisplayID 详细时序，生成供审查的候选 EDID。它保留首条基础详细时序和 CTA 原生时序，遇到需要重排保留条目的情况会停止。CTA 视频格式码、范围描述符和其他时序来源仍需单独核对。输出的偏移量对应输入文件，命令不修改当前显示状态。
 
 `displaypilot filter-displayid INPUT MAX_HZ MAX_MHZ OUTPUT` 用用户指定的刷新率与像素时钟上限过滤 DisplayID 1.2/1.3 Type I、2.0 Type VII 标准长度逐行时序。它保留其余 EDID 块，输出删除条目的绝对偏移量，重新计算两层校验和。基础块和 CTA 块中的时序仍需审核；命令仅生成本地候选文件。请按目标机器和接口确定时钟上限。从 preview.2 起，下载包内已包含此命令。
 
