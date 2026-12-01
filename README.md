@@ -8,11 +8,15 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 
 [下载 Apple Silicon 预览版（DMG）](https://github.com/eternitytx/DisplayPilot/releases/download/v1.3.7-preview.4/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/eternitytx/DisplayPilot/releases/tag/v1.3.7-preview.4)
 
-当前预览包使用临时签名，首次打开可能被 Gatekeeper 拦截。需要在组织管理的 Mac 上使用时，请遵循管理员的安装策略。已验证配置见「兼容范围」。
+适用于配备 Apple 芯片的 Mac。Preview 4 使用临时签名，尚未经过 Apple 公证。
 
 ## 安装和首次使用
 
-目前提供 Apple Silicon 预览版。打开磁盘映像，将 DisplayPilot 拖到 Applications，然后从「应用程序」打开。面板位于菜单栏。亮度快捷键需要辅助功能权限，菜单栏滑块可单独使用。文件名含 `preview` 的构建供开发验证，使用临时签名。
+1. 打开下载的 DMG，将 DisplayPilot 拖到磁盘映像中的 Applications 文件夹。
+2. 在访达的「应用程序」中打开 DisplayPilot。点击屏幕顶部菜单栏的 DisplayPilot 图标即可查看外接屏。
+3. 如果要用键盘亮度键控制外屏，在应用设置中启用亮度键，并按提示授予辅助功能权限。仅使用菜单栏滑块时可以跳过这一步。
+
+**首次打开提示「无法验证开发者」时**，请先确认安装包来自本仓库的发布页。如果信任该预览版，可在尝试打开后前往「系统设置 → 隐私与安全性」，在「安全性」中找到 DisplayPilot，点「仍要打开」，再确认。受管理的 Mac 可能需要管理员批准。[Apple 官方首次打开说明](https://support.apple.com/zh-cn/102445)
 
 ## 兼容范围
 
