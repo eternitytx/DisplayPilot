@@ -25,8 +25,15 @@ else
   name="$name-preview"
 fi
 codesign --verify --deep --strict "$app"
+minimum=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$app/Contents/Info.plist")
 for exe in "$app/Contents/Helpers/displaypilot-probe" "$app/Contents/MacOS/DisplayPilot" "$app/Contents/Helpers/displaypilot"; do
   [ "$(lipo -archs "$exe")" = arm64 ] || { echo "Expected arm64: $exe" >&2; exit 1; }
+  xcrun vtool -show-build "$exe" > "$work/build-version.txt"
+  awk -v minimum="$minimum" '$1=="platform" && $2=="MACOS" {mac=1} $1=="minos" && $2==minimum {version=1} END {exit !(mac && version)}' \
+    "$work/build-version.txt" || { echo "Deployment target mismatch: $exe" >&2; exit 1; }
+  otool -L "$exe" > "$work/dependencies.txt"
+  awk 'NR>1 && $1 !~ /^\/System\/Library\/|^\/usr\/lib\// { print "Unexpected dependency: " $0; bad=1 } END {exit bad}' \
+    "$work/dependencies.txt"
 done
 ln -s /Applications "$folder/Applications"
 image="$work/$name.dmg"

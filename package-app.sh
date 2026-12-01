@@ -43,6 +43,18 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 PLIST
+# SwiftPM can emit build-machine toolchain search paths even for system-only dependencies.
+for exe in "$app/Contents/MacOS/DisplayPilot" "$app"/Contents/Helpers/*; do
+  otool -l "$exe" > "$stage/load-commands.txt"
+  awk '$1 == "cmd" && $2 == "LC_RPATH" {getline; getline; sub(/^ *path /, ""); sub(/ \(offset [0-9]+\)$/, ""); print}' \
+    "$stage/load-commands.txt" > "$stage/rpaths.txt"
+  while IFS= read -r rpath; do
+    case "$rpath" in
+      */Toolchains/*.xctoolchain/*|*/CommandLineTools/usr/lib/swift*)
+        install_name_tool -delete_rpath "$rpath" "$exe" ;;
+    esac
+  done < "$stage/rpaths.txt"
+done
 codesign -f -s - --timestamp=none "$app/Contents/Helpers/displaypilot-probe"
 codesign -f -s - --timestamp=none "$app/Contents/Helpers/displaypilot"
 codesign -f -s - --timestamp=none "$app"
