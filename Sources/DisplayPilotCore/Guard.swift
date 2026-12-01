@@ -73,7 +73,8 @@ public final class EDIDGuard {
         if fixedTarget == nil, FileManager.default.fileExists(atPath: file.path) {
           let pin = try PropertyListDecoder().decode(DisplayPin.self, from: Data(contentsOf: file))
           let target = try EDID(pin.edid)
-          if target.capState == true, target.factoryDigest == s.edid.factoryDigest {
+          if target.capState == true, target.matchesIdentity(of: s.edid),
+            target.factoryFingerprint == s.edid.factoryFingerprint {
             let changed = online != lastTopology
             let needsEDID = target.hash != s.edid.hash
             if needsEDID { try apply(target, to: s) }

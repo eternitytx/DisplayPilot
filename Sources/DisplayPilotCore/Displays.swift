@@ -62,7 +62,7 @@ public struct Screen {
   }
   public func configure(_ target: EDID?) throws {
     if let target {
-      guard target.data[8..<16] == edid.data[8..<16], target.name == edid.name else {
+      guard target.matchesIdentity(of: edid) else {
         throw PilotError("target identity mismatch")
       }
       if target.hash == edid.hash {
@@ -75,12 +75,11 @@ public struct Screen {
     guard kr == 0 else {
       throw PilotError(String(format: "SetVirtualEDIDMode IOReturn=0x%08x", kr))
     }
-    let expected = target?.hash ?? edid.factoryDigest
     for _ in 0..<24 {
       Thread.sleep(forTimeInterval: 0.5)
       guard let current = try? Self.ktc(), current.path == path else { continue }
       let digest = current.edid.hash
-      if expected.map({ $0 == digest }) ?? (current.edid.capState == false && current.edid.data[8..<16] == edid.data[8..<16]) {
+      if target.map({ $0.hash == digest }) ?? current.edid.confirmsFactoryRestore(from: edid) {
         print("verified readback sha256=\(digest)")
         return
       }

@@ -10,18 +10,34 @@ public struct EDID {
   public static let factoryHash = "6f4da0079e74c233d914fe3633e350c601bf06240e4bd72aea0c5e9cac4d00b8"
   private static let usbCFactoryHash = "84a5757eaa74a03c6f01a1df45072fb75e098fc325508266fce18876ab25c74a"
   private static let cappedProfiles = [
-    factoryHash: Presets.cappedHash,
+    "4a84df486395669f3edff2ead7a5dfe0678bb282c51b2b53865a2a0f0f3ecfc4": "ef9f8c0983b61317c1a73f01dd82e795a246deac6d1f076f8f3a3fc346607411",
     usbCFactoryHash: "96a9df3a3d2319bbcad2d08c90294359883a0c1b4f50f8bfd349fa64ae4594e1",
   ]
   public var capState: Bool? {
-    let digest = hash
+    let digest = profileFingerprint
     if Self.cappedProfiles[digest] != nil { return false }
     if Self.cappedProfiles.values.contains(digest) { return true }
     return nil
   }
-  var factoryDigest: String? {
-    let digest = hash
+  var factoryFingerprint: String? {
+    let digest = profileFingerprint
     return Self.cappedProfiles[digest] != nil ? digest : Self.cappedProfiles.first { $0.value == digest }?.key
+  }
+  // Compare verified profiles across units while keeping the raw hash for readback.
+  private var profileFingerprint: String {
+    guard data.count == 384, vendor == 0x4d67, product == 0x27ae,
+      data[12..<16].contains(where: { $0 != 0 }) else { return hash }
+    var normalized = data
+    normalized.replaceSubrange(12..<16, with: [UInt8](repeating: 0, count: 4))
+    normalized[127] = 0 &- normalized[..<127].reduce(0 as UInt8, &+)
+    return SHA256.hash(data: normalized).map { String(format: "%02x", $0) }.joined()
+  }
+  func matchesIdentity(of other: EDID) -> Bool {
+    data[8..<16] == other.data[8..<16] && name == other.name
+  }
+  func confirmsFactoryRestore(from previous: EDID) -> Bool {
+    guard matchesIdentity(of: previous), capState == false else { return false }
+    return previous.factoryFingerprint.map { $0 == profileFingerprint } ?? true
   }
   public let hash: String
   public var vendor: UInt32 { UInt32(data[8]) << 8 | UInt32(data[9]) }
@@ -119,7 +135,7 @@ public struct EDID {
   }
   // This profile was audited against the saved binary. Refuse unknown firmware.
   public func cap144() throws -> EDID {
-    let digest = hash
+    let digest = profileFingerprint
     guard let expected = Self.cappedProfiles[digest] else {
       throw PilotError("automatic patch requires the verified M27P6S capture")
     }
@@ -144,7 +160,7 @@ public struct EDID {
     b[sectionEnd] = checksum(257..<sectionEnd)
     b[383] = checksum(256..<383)
     let result = try EDID(b)
-    guard result.hash == expected else { throw PilotError("patched profile digest mismatch") }
+    guard result.profileFingerprint == expected, result.matchesIdentity(of: self) else { throw PilotError("patched profile digest mismatch") }
     return result
   }
 }
