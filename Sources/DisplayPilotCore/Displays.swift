@@ -51,10 +51,35 @@ public struct Screen {
     return try inventory(devices: (try? all()) ?? [])
   }
   public static func inventory(devices: [Screen]) throws -> [(id: CGDirectDisplayID, device: Screen?)] {
-    let ids = try externalDisplayIDs()
-    return ids.map { id in
-      let matches = devices.filter { (try? $0.cgID()) == id }
-      return (id, matches.count == 1 ? matches[0] : nil)
+    let outputs = try externalDisplayIDs().map { id in
+      OutputIdentity(id: id, vendor: CGDisplayVendorNumber(id), model: CGDisplayModelNumber(id),
+                     serial: CGDisplaySerialNumber(id))
+    }
+    return pair(devices: devices, outputs: outputs)
+  }
+
+  struct OutputIdentity {
+    let id: CGDirectDisplayID
+    let vendor, model, serial: UInt32
+  }
+
+  private var serial: UInt32 {
+    edid.data[12..<16].reversed().reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+  }
+
+  static func pair(devices: [Screen], outputs: [OutputIdentity]) -> [(id: CGDirectDisplayID, device: Screen?)] {
+    outputs.map { output in
+      let services = devices.filter { $0.edid.vendor == output.vendor && $0.edid.product == output.model }
+      let peers = outputs.filter { $0.vendor == output.vendor && $0.model == output.model }
+      if peers.count == 1, services.count == 1, let device = services.first,
+         output.serial == 0 || device.serial == 0 || output.serial == device.serial {
+        return (output.id, device)
+      }
+      guard output.serial != 0, peers.filter({ $0.serial == output.serial }).count == 1 else {
+        return (output.id, nil)
+      }
+      let matching = services.filter { $0.serial == output.serial }
+      return (output.id, matching.count == 1 ? matching[0] : nil)
     }
   }
 
@@ -114,14 +139,13 @@ public struct Screen {
     try onlineIDs().filter { CGDisplayIsBuiltin($0) == 0 }
   }
   public func cgID() throws -> CGDirectDisplayID {
-    let matches = try Self.onlineIDs().filter {
-      CGDisplayIsBuiltin($0) == 0 && CGDisplayVendorNumber($0) == edid.vendor
-        && CGDisplayModelNumber($0) == edid.product
-    }
-    guard matches.count == 1 else {
+    let pairs = try Self.inventory(devices: Self.all())
+    guard let match = pairs.first(where: {
+      $0.device?.path == path && $0.device?.edid.matchesIdentity(of: edid) == true
+    }) else {
       throw PilotError("ambiguous/offline CG display for \(edid.name)")
     }
-    return matches[0]
+    return match.id
   }
   public func modes() throws -> [CGDisplayMode] {
     let options = [kCGDisplayShowDuplicateLowResolutionModes as String: true] as CFDictionary

@@ -9,8 +9,9 @@ struct DisplayRow: Identifiable {
   var ktc: Bool { name == "M27P6S" }
   static func read() throws -> ([Self], Bool) {
     let all = (try? Screen.all()) ?? []
-    var rows = all.compactMap { s -> Self? in
-      guard let id = try? s.cgID(), let m = CGDisplayCopyDisplayMode(id) else { return nil }
+    let inventory = try Screen.inventory(devices: all)
+    var rows = inventory.compactMap { id, device -> Self? in
+      guard let s = device, let m = CGDisplayCopyDisplayMode(id) else { return nil }
       let hdr = try? s.hdr()
       var percent: Int?
       if hdr == false, let (v, maximum) = try? s.getVCP(0x10), maximum > 0, v <= maximum {
@@ -23,7 +24,7 @@ struct DisplayRow: Identifiable {
         id: id, path: s.path, name: s.edid.name, mode: mode, rate: hz, cap: st, hdr: hdr,
         level: percent)
     }.sorted { ($0.ktc ? 0 : 1, $0.name) < ($1.ktc ? 0 : 1, $1.name) }
-    for id in try Screen.externalDisplayIDs() where !rows.contains(where: { $0.id == id }) {
+    for (id, _) in inventory where !rows.contains(where: { $0.id == id }) {
       guard let mode = CGDisplayCopyDisplayMode(id) else { continue }
       let scale = mode.pixelWidth > mode.width ? " HiDPI" : ""
       rows.append(Self(id: id, path: "", name: "外接显示器 \(id)",
