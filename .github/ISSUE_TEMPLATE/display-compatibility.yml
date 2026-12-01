@@ -1,0 +1,40 @@
+name: 显示器兼容性实测
+description: 分享实际出图结果或驱动报告，帮助核对不同 Mac、接口与屏幕的兼容性。
+title: "[兼容性] "
+body:
+  - type: input
+    id: setup
+    attributes:
+      label: 使用的设备
+      description: 填写 Mac 芯片、显示器型号和连接方式。如接了副屏或扩展坞，请一并注明。
+      placeholder: M4 Pro · KTC M27P6S（USB-C 直连）+ 4K 60 Hz 副屏
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DisplayPilot 版本
+      placeholder: 例如 1.3.7 Preview 4
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: 实际观察到的结果
+      options:
+        - 仅导出诊断报告
+        - 主屏和副屏均正常显示
+        - 单屏正常显示
+        - 黑屏、闪屏或副屏无信号
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: observation
+    attributes:
+      label: 使用时的情况
+      description: 可填写主屏与副屏各自的刷新率、HiDPI、HDR，以及插拔或唤醒后是否仍能正常显示。
+  - type: textarea
+    id: summary
+    attributes:
+      label: 诊断摘要（可选）
+      description: 在菜单栏「设置 → 诊断 → 导出显示报告」中取得 summary.txt。请检查后仅粘贴摘要，完整报告和 EDID 文件可能含设备标识。
+      render: text

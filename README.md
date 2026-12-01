@@ -52,6 +52,8 @@ Preview 4 的 CLI 支持按设备导出当前生效的 EDID。运行 `displaypil
 
 报告中的 `summary.txt` 适合分享；它列出驱动报告的管线数和当前分辨率下的候选刷新率，省略 EDID 指纹、序列号字段和注册表路径。显示器是否真正出图仍需要人眼确认。
 
+如果你在其他 Mac 或显示器上试用，可提交设备型号、连接方式和实际出图结果，也可以只分享诊断摘要。[提交兼容性实测](https://github.com/eternitytx/DisplayPilot/issues/new?template=display-compatibility.yml)
+
 ### 离线分析未知型号
 
 Preview 4 的菜单栏应用导出报告时，会按显示器自动生成可供审查的 `candidate-N.bin`，并将匹配结果写入 `summary.txt`。独立运行 Swift 脚本时仅导出原始诊断资料。也可用 `displaypilot candidate report.json effective-1.bin candidate.bin` 自动选择过滤条件。前两个文件须取自同一次新版诊断导出。命令核对文件名、EDID 哈希和帧缓冲对应关系，在当前物理分辨率下选择驱动列为单管线且与 EDID 活动尺寸、总像素和刷新率相符的最高刷新率详细时序。输出用于离线审查；HDR、其他通告格式以及实际管线分配仍需验证。
