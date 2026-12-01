@@ -2,6 +2,25 @@
 import Foundation
 import CryptoKit
 import IOKit
+#if canImport(DisplayPilotCore)
+import DisplayPilotCore
+
+func exportCandidate(report: Data, directory: URL, index: Int) -> String {
+    let source = "effective-\(index).bin"
+    let filename = "candidate-\(index).bin"
+    do {
+        let bytes = try Data(contentsOf: directory.appendingPathComponent(source))
+        let result = try EDID(bytes).candidate(from: report, filename: source)
+        try result.edid.data.write(to: directory.appendingPathComponent(filename), options: .withoutOverwriting)
+        return String(format: "离线候选：%@（%.3f Hz，%.3f MHz）。需实屏验证。", filename, result.hz, result.mhz)
+    } catch let error as PilotError {
+        return "未生成候选：" + error.description
+    } catch {
+        // I/O error descriptions can contain the user's home directory.
+        return "未生成候选：无法读写导出文件或解析报告。"
+    }
+}
+#endif
 
 // Apple Silicon / macOS. Usage: swift probe-displays.swift [output-parent]
 func visit(_ type: String, _ body: (io_service_t, String) throws -> Void) throws {
@@ -124,11 +143,14 @@ try json.write(to:dir.appendingPathComponent("report.json"))
 var summary = ["DisplayPilot 显示兼容性摘要", ProcessInfo.processInfo.operatingSystemVersionString]
 let readable = displays.filter { $0["file"] != nil }
 if readable.isEmpty { summary.append("本次未读取到外接显示器 EDID。") }
-for screen in readable {
+for (index, screen) in displays.enumerated() where screen["file"] != nil {
     // Do not copy binary serial numbers, registry paths or EDID hashes into the summary.
     let rawName = screen["name"] as? String ?? "外接显示器"
     let name = rawName.components(separatedBy: .controlCharacters).joined()
     summary.append("\n显示器：\(name)")
+    #if canImport(DisplayPilotCore)
+    summary.append(exportCandidate(report: json, directory: dir, index: index + 1))
+    #endif
     let associated = timings.filter { ($0["edidFile"] as? String) == (screen["file"] as? String) }
     guard associated.count == 1, let current = associated.first,
           let width = current["width"] as? Int, let height = current["height"] as? Int,

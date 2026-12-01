@@ -46,7 +46,7 @@ Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副
 
 ### 离线分析未知型号
 
-主分支可用 `displaypilot candidate report.json effective-1.bin candidate.bin` 自动选择过滤条件。前两个文件须取自同一次新版诊断导出。命令核对文件名、EDID 哈希和帧缓冲对应关系，在当前物理分辨率下选择驱动列为单管线且与 EDID 活动尺寸、总像素和刷新率相符的最高刷新率详细时序。输出用于离线审查；HDR、其他通告格式以及实际管线分配仍需验证。
+主分支的菜单栏应用导出报告时，会按显示器自动生成可供审查的 `candidate-N.bin`，并将匹配结果写入 `summary.txt`。独立运行 Swift 脚本时仅导出原始诊断资料。也可用 `displaypilot candidate report.json effective-1.bin candidate.bin` 自动选择过滤条件。前两个文件须取自同一次新版诊断导出。命令核对文件名、EDID 哈希和帧缓冲对应关系，在当前物理分辨率下选择驱动列为单管线且与 EDID 活动尺寸、总像素和刷新率相符的最高刷新率详细时序。输出用于离线审查；HDR、其他通告格式以及实际管线分配仍需验证。
 
 主分支提供 `displaypilot filter-timings INPUT MAX_HZ MAX_MHZ OUTPUT`，可同时检查基础块、CTA 详细时序和 DisplayID 详细时序，生成供审查的候选 EDID。它保留首条基础详细时序和 CTA 原生时序，遇到需要重排保留条目的情况会停止。CTA 视频格式码、范围描述符和其他时序来源仍需单独核对。输出的偏移量对应输入文件，命令不修改当前显示状态。
 

@@ -5,4 +5,4 @@ let package = Package(name: "DisplayPilot", platforms: [.macOS(.v14)], products:
     .library(name: "DisplayPilotCore", targets: ["DisplayPilotCore"]),
     .executable(name: "displaypilot-probe", targets: ["DisplayPilotProbe"]),
     .executable(name: "displaypilot", targets: ["DisplayPilotCLI"])
-], targets: [.testTarget(name: "DisplayPilotCoreTests", dependencies: ["DisplayPilotCore", "DisplayPilotProbe"]), .executableTarget(name: "DisplayPilotProbe", path: "Tools", sources: ["probe-displays.swift"]), .executableTarget(name:"PilotMenu", dependencies:["DisplayPilotCore"]), .target(name: "DisplayPilotCore"), .executableTarget(name: "DisplayPilotCLI", dependencies: ["DisplayPilotCore"])])
+], targets: [.testTarget(name: "DisplayPilotCoreTests", dependencies: ["DisplayPilotCore", "DisplayPilotProbe"]), .executableTarget(name: "DisplayPilotProbe", dependencies: ["DisplayPilotCore"], path: "Tools", sources: ["probe-displays.swift"]), .executableTarget(name:"PilotMenu", dependencies:["DisplayPilotCore"]), .target(name: "DisplayPilotCore"), .executableTarget(name: "DisplayPilotCLI", dependencies: ["DisplayPilotCore"])])

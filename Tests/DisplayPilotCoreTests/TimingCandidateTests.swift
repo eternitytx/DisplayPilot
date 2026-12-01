@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import DisplayPilotCore
+@testable import DisplayPilotProbe
 
 final class TimingCandidateTests: XCTestCase {
   private func input(version: UInt8 = 0x20, revision: UInt8 = 0, flags: UInt8 = 0,
@@ -92,6 +93,15 @@ final class TimingCandidateTests: XCTestCase {
       ])
     }
     let result = try source.candidate(from: report(hash:source.hash), filename:"effective-1.bin")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try source.data.write(to: dir.appendingPathComponent("effective-1.bin"))
+    let reportData = try report(hash:source.hash)
+    XCTAssertTrue(exportCandidate(report:reportData, directory:dir, index:1).contains("candidate-1.bin"))
+    XCTAssertEqual(try Data(contentsOf:dir.appendingPathComponent("candidate-1.bin")),result.edid.data)
+    XCTAssertTrue(exportCandidate(report:reportData, directory:dir, index:1).hasPrefix("未生成候选"))
+    XCTAssertFalse(exportCandidate(report:reportData, directory:dir, index:2).contains(dir.path))
     XCTAssertEqual(result.removed,[284])
     XCTAssertEqual(result.hz,60)
     XCTAssertEqual(result.mhz,132)
