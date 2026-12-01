@@ -1,16 +1,18 @@
-# DisplayPilot
+# DisplayPilot：Mac 外接 4K 高刷电竞屏与双屏排障工具
 
-DisplayPilot 是面向 Apple 芯片 Mac 的外接显示器菜单栏工具。它显示当前缩放和刷新率，在硬件支持时调节背光、对比度和 RGB 增益，并可为经过验证的显示器限制 EDID 时序。
+Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副屏无信号、插拔后主屏闪黑，或高刷 HiDPI 下无法开启 HDR。DisplayPilot 是面向 Apple Silicon Mac 的原生菜单栏工具，可读取实际输出时序、导出 EDID，并对已验证的显示器做运行时 EDID 覆写。
+
+**Mac 4K160 双屏实测：** MacBook Pro M4 Pro 搭配 KTC M27P6S 时，将 USB-C EDID 的最高刷新率限到原厂 144 Hz 后，主屏在 2048 × 1152 HiDPI 下实现了 **4K 144 Hz HDR + 副屏 4K 60 Hz**。改为 2304 × 1296 HiDPI 后，同一台 Mac 在 144 Hz 下不提供 HDR，降到 60 Hz 才重新可用。[完整调查：连接顺序、管线分配、HiDPI 和黑屏记录](docs/mac-4k160-dual-display.md)
 
 ## 下载
 
 [下载 Apple Silicon 预览版（DMG）](https://github.com/liupei86/DisplayPilot/releases/download/v1.3.7-preview.2/DisplayPilot-macOS-arm64-preview.dmg) · [发布说明与校验文件](https://github.com/liupei86/DisplayPilot/releases/tag/v1.3.7-preview.2)
 
-当前预览包使用临时签名，首次打开可能被 Gatekeeper 拦截。需要在组织管理的 Mac 上使用时，请遵循管理员的安装策略。已验证配置见下表。
+当前预览包使用临时签名，首次打开可能被 Gatekeeper 拦截。需要在组织管理的 Mac 上使用时，请遵循管理员的安装策略。已验证配置见「兼容范围」。
 
 ## 安装和首次使用
 
-正式分发包名为 `DisplayPilot-macOS-arm64.dmg`。打开磁盘映像，将 DisplayPilot 拖到 Applications，然后从「应用程序」打开。面板位于菜单栏。亮度快捷键需要辅助功能权限，菜单栏滑块可单独使用。文件名含 `preview` 的构建供开发验证，使用临时签名。
+目前提供 Apple Silicon 预览版。打开磁盘映像，将 DisplayPilot 拖到 Applications，然后从「应用程序」打开。面板位于菜单栏。亮度快捷键需要辅助功能权限，菜单栏滑块可单独使用。文件名含 `preview` 的构建供开发验证，使用临时签名。
 
 ## 兼容范围
 
@@ -25,13 +27,16 @@ DisplayPilot 是面向 Apple 芯片 Mac 的外接显示器菜单栏工具。它�
 
 ## 命令行和兼容性报告
 
-应用附带命令行工具。运行以下命令读取外接屏列表：
+在菜单栏面板打开「设置 → 诊断 → 导出显示报告…」，选择保存位置即可，无需安装开发工具。每次导出会生成独立的 DisplayProbe 文件夹。
+
+命令行也可读取外接屏列表或导出报告：
 
 ```sh
 /Applications/DisplayPilot.app/Contents/Helpers/displaypilot list
+/Applications/DisplayPilot.app/Contents/Helpers/displaypilot-probe
 ```
 
-在菜单栏设置的「诊断 → 导出显示报告…」中选择保存文件夹即可，无需安装 Swift。命令行入口为 `/Applications/DisplayPilot.app/Contents/Helpers/displaypilot-probe`。开发者也可运行 `swift Tools/probe-displays.swift` 导出当前有效 EDID 和驱动时序。报告写入当前目录下新建的 DisplayProbe 文件夹。分享前请检查 EDID 中的设备序列号等标识。
+命令行默认输出到当前目录。开发者也可运行 `swift Tools/probe-displays.swift`。完整报告附带当前生效的 EDID，分享前请检查设备标识。
 
 报告中的 `summary.txt` 适合分享；它列出驱动报告的管线数和当前分辨率下的候选刷新率，省略 EDID 指纹、序列号字段和注册表路径。显示器是否真正出图仍需要人眼确认。
 
@@ -41,7 +46,7 @@ DisplayPilot 是面向 Apple 芯片 Mac 的外接显示器菜单栏工具。它�
 
 ## 从源码构建
 
-开发环境使用带 macOS 26 或更新 SDK 的 Xcode 或 Command Line Tools。普通用户安装正式 DMG 时无需安装开发工具。
+开发环境使用带 macOS 26 或更新 SDK 的 Xcode 或 Command Line Tools。普通用户安装发布页上的 DMG 时无需安装开发工具。
 
 ```sh
 sh release.sh --preview
