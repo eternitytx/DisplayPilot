@@ -4,9 +4,7 @@
 
 Pairing a Mac with a 4K 160 Hz gaming monitor and a 4K 60 Hz secondary display can leave the secondary with no signal, make the main display flash black on replug, or block HDR at high-refresh HiDPI modes. DisplayPilot is a native menu bar app for Apple Silicon Macs. It reads the actual output timing, exports EDID, and applies runtime EDID overrides for verified monitors.
 
-Why does macOS detect the secondary display but show nothing on it? In an M5 MacBook Pro case with a 4K 240 Hz dual-display setup, an Apple engineer confirmed that both display pipes had been assigned to the first-connected main display, leaving none for the secondary ([Apple engineer's explanation](https://developer.apple.com/forums/thread/814201)). Our own setup uses an M4 Pro with a KTC M27P6S, a 160 Hz monitor. By adjusting the EDID the main display advertises over USB-C so that it drives a single pipe, we measured a 4K 144 Hz HDR main display alongside a 4K 60 Hz secondary. That 144 Hz figure is the result for this particular case, not a universal pipe threshold.
-
-The maintainer's conclusion is that the chips in scope for this Mac notebook issue are M4, M5 and M4 Pro. For the reasoning, and for how far the evidence generalizes, see the [explainer on display pipes and dual-pipe merging](docs/mac-4k160-dual-display.en.md).
+When I connected the KTC M27P6S first, my M4 Pro MacBook Pro could identify the Xiaomi 4K 60 Hz monitor on the other port, but the Xiaomi showed “No Signal.” Reversing the order lit up both screens. That experiment led me to the way macOS allocates display pipes. With a software override of the KTC’s USB-C EDID, I got the main screen running on one pipe at 4K 144 Hz with HDR and the second at 4K 60 Hz. [Read the investigation](docs/mac-4k160-dual-display.en.md)
 
 [Download the Apple Silicon preview (DMG)](https://github.com/eternitytx/DisplayPilot/releases/download/v1.3.7-preview.4/DisplayPilot-macOS-arm64-preview.dmg) · [Adapt it with your own AI](#ai-setup)
 

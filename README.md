@@ -8,11 +8,7 @@ Mac 接一台 4K 160Hz 电竞屏，再接一台 4K 60Hz 副屏，可能出现副
 
 ## 为什么 Mac 认得副屏，副屏却没有画面
 
-在一例 M5 MacBook Pro 搭配 4K 240 Hz 主屏的双屏故障中，Apple 工程师确认两条显示管线都分给了先接入的主屏，副屏因此无法点亮（[Apple 工程师对 M5 案例的说明](https://developer.apple.com/forums/thread/814201)）。
-
-本项目的实测环境是 M4 Pro 搭配 4K 160Hz 的 KTC M27P6S。调整主屏在 USB-C 上宣告的 EDID，使它以单管线输出后，得到主屏 4K 144 Hz HDR + 副屏 4K 60 Hz。144 Hz 是这台机器、这台显示器和这个接口上的结果，不是通用的管线上限。
-
-维护者的结论是：在这类 Mac 笔记本 4K 160Hz 主屏加 4K 60Hz 副屏的管线分配问题中，涉及的芯片为 M4、M5 和 M4 Pro。原理和证据的适用边界见[显示管线与双管线合并科普](docs/mac-4k160-dual-display.md)。
+先接 KTC M27P6S，再接小米 4K 60 Hz 副屏，M4 Pro MacBook Pro 读得出副屏的名字，副屏却提示「无信号」。换个顺序，两块屏都亮了。我从这个差别查到双管线合并，最后用软件调整 KTC 的 USB-C EDID，让主屏以单管线跑 4K 144 Hz HDR，同时保住副屏的 4K 60 Hz。[读完整调查](docs/mac-4k160-dual-display.md)
 
 ## 下载
 
