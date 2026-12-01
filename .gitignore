@@ -1,0 +1,10 @@
+.build/
+.build-cache/
+dist/
+.swiftpm/
+.DS_Store
+._*
+Fixtures/*.log
+DisplayProbe-*/
+
+Fixtures/*.bin

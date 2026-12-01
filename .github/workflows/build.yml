@@ -1,0 +1,17 @@
+name: Build macOS application
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  arm64:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify arm64 preview
+        run: sh release.sh --preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DisplayPilot-macOS-arm64-preview
+          path: |
+            dist/DisplayPilot-macOS-arm64-preview.dmg
+            dist/DisplayPilot-macOS-arm64-preview.dmg.sha256

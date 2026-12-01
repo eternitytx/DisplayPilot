@@ -1,0 +1,84 @@
+#!/usr/bin/swift
+import Foundation
+import CryptoKit
+import IOKit
+
+// Apple Silicon / macOS. Usage: swift probe-displays.swift [output-parent]
+func visit(_ type: String, _ body: (io_service_t, String) throws -> Void) throws {
+    var iterator: io_iterator_t = 0
+    let status = IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(type), &iterator)
+    guard status == 0 else { throw NSError(domain: "IOKit", code: Int(status)) }
+    defer { IOObjectRelease(iterator) }
+    while case let node = IOIteratorNext(iterator), node != 0 {
+        defer { IOObjectRelease(node) }
+        var path = [CChar](repeating: 0, count: 4096)
+        guard IORegistryEntryGetPath(node, kIOServicePlane, &path) == 0 else { continue }
+        try body(node, String(cString: path))
+    }
+}
+func property(_ node: io_service_t, _ key: String) -> Any? {
+    IORegistryEntryCreateCFProperty(node, key as CFString, nil, 0)?.takeRetainedValue()
+}
+func controller(_ path: String) -> String? {
+    for node in path.split(separator: "/") {
+        let name = node.prefix { $0 != "@" }
+        for prefix in ["dcpext", "dispext"] where name.hasPrefix(prefix) {
+            if let index = Int(name.dropFirst(prefix.count)) { return "external-\(index)" }
+        }
+    }
+    return nil
+}
+typealias Create = @convention(c) (CFAllocator?, io_service_t) -> Unmanaged<CFTypeRef>?
+typealias CopyEDID = @convention(c) (CFTypeRef, UnsafeMutablePointer<Unmanaged<CFData>?>) -> IOReturn
+
+let parent = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? FileManager.default.currentDirectoryPath)
+let dir = parent.appendingPathComponent("DisplayProbe-" + UUID().uuidString)
+try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+var displays = [[String: Any]](), timings = [[String: Any]]()
+var notes = [String]()
+if let lib = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW),
+      let a = dlsym(lib, "IOAVServiceCreateWithService"), let b = dlsym(lib, "IOAVServiceCopyEDID")
+{
+let create = unsafeBitCast(a, to: Create.self), copy = unsafeBitCast(b, to: CopyEDID.self)
+try visit("DCPAVServiceProxy") { node, path in
+    guard property(node,"Location") as? String == "External" else { return }
+    var row: [String: Any] = ["path":path]
+    row["controller"] = controller(path)
+    defer { displays.append(row) }
+    var bytes: Unmanaged<CFData>?
+    guard let av = create(nil,node)?.takeRetainedValue(), copy(av,&bytes) == 0,
+          let data = bytes?.takeRetainedValue() as Data?, !data.isEmpty
+    else { row["status"] = "no readable EDID"; return }
+    let file = "effective-\(displays.count+1).bin"
+    try data.write(to: dir.appendingPathComponent(file), options: .withoutOverwriting)
+    row["file"] = file
+    row["bytes"] = data.count
+    row["sha256"] = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
+    guard data.count >= 128 else { row["status"] = "truncated"; return }
+    row["vendorID"] = Int(data[8])*256 + Int(data[9])
+    row["productID"] = Int(data[11])*256 + Int(data[10])
+    for i in stride(from:54, through:108, by:18) where data[i..<i+5].elementsEqual([0,0,0,252,0]) {
+        row["name"] = String(decoding:data[i+5..<i+18],as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+    }
+}
+} else { notes.append("此系统未提供 IOAVService EDID 读取接口") }
+try visit("IOMobileFramebuffer") { node,path in
+    guard let id = property(node,"DPTimingModeId") as? Int,
+          let entries = property(node,"TimingElements") as? [[String:Any]],
+          let mode = entries.first(where:{ $0["ID"] as? Int == id }) else { return }
+    var row: [String:Any] = ["path":path,"timingID":id]
+    row["controller"] = controller(path)
+    let h = mode["HorizontalAttributes"] as? [String:Any], v = mode["VerticalAttributes"] as? [String:Any]
+    row["width"] = h?["Active"]; row["height"] = v?["Active"]
+    row["hz"] = (v?["PreciseSyncRate"] as? Double).map { $0/65536 }
+    for key in ["IsSplit","HorizontalPipeCount","VerticalPipeCount"] { row[key] = mode[key] }
+    if let key = controller(path) {
+        let matches = displays.filter { $0["controller"] as? String == key && $0["file"] != nil }
+        if matches.count == 1 { row["edidFile"] = matches[0]["file"] }
+    }
+    timings.append(row)
+}
+let report: [String:Any] = ["captured":ISO8601DateFormatter().string(from:Date()),"system":ProcessInfo.processInfo.operatingSystemVersionString,"displays":displays,"timings":timings,"notes":notes]
+let json = try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys])
+try json.write(to:dir.appendingPathComponent("report.json"))
+print(dir.path)

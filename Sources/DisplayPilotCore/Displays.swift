@@ -1,0 +1,157 @@
+import CoreGraphics
+import Foundation
+import IOKit
+
+typealias Create = @convention(c) (CFAllocator?, io_service_t) -> Unmanaged<CFTypeRef>?
+typealias CopyEDID =
+  @convention(c) (CFTypeRef, UnsafeMutablePointer<Unmanaged<CFData>?>) -> IOReturn
+typealias Virtual = @convention(c) (CFTypeRef, UInt32, CFData?) -> IOReturn
+let io = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW | RTLD_LOCAL)
+func load<T>(_ handle: UnsafeMutableRawPointer?, _ name: String, _: T.Type) throws -> T {
+  guard let handle, let p = dlsym(handle, name) else { throw PilotError("missing symbol: \(name)") }
+  return unsafeBitCast(p, to: T.self)
+}
+public struct Screen {
+  let av: CFTypeRef
+  public let path: String
+  public let edid: EDID
+  public static func all() throws -> [Screen] {
+    let create = try load(io, "IOAVServiceCreateWithService", Create.self)
+    let copy = try load(io, "IOAVServiceCopyEDID", CopyEDID.self)
+    var iter: io_iterator_t = 0
+    guard
+      IOServiceGetMatchingServices(
+        kIOMainPortDefault, IOServiceMatching("DCPAVServiceProxy"), &iter) == 0
+    else { throw PilotError("enumeration failed") }
+    defer { IOObjectRelease(iter) }
+    var screens = [Screen]()
+    while case let n = IOIteratorNext(iter), n != 0 {
+      defer { IOObjectRelease(n) }
+      guard
+        IORegistryEntryCreateCFProperty(n, "Location" as CFString, nil, 0)?.takeRetainedValue()
+          as? String == "External",
+        let av = create(nil, n)?.takeRetainedValue()
+      else { continue }
+      var data: Unmanaged<CFData>?
+      var path = [CChar](repeating: 0, count: 4096)
+      guard copy(av, &data) == 0, let bytes = data?.takeRetainedValue(),
+        IORegistryEntryGetPath(n, kIOServicePlane, &path) == 0
+      else { continue }
+      screens.append(Screen(av: av, path: String(cString: path), edid: try EDID(bytes as Data)))
+    }
+    return screens
+  }
+  /// CoreGraphics also reports displays without an Apple Silicon AV service.
+  public static func inventory() throws -> [(id: CGDirectDisplayID, device: Screen?)] {
+    let devices = (try? all()) ?? []
+    let ids = try externalDisplayIDs()
+    return ids.map { id in
+      let matches = devices.filter { (try? $0.cgID()) == id }
+      return (id, matches.count == 1 ? matches[0] : nil)
+    }
+  }
+
+  public static func ktc() throws -> Screen {
+    let matches = try all().filter {
+      $0.edid.name == "M27P6S" && $0.edid.vendor == 0x4d67 && $0.edid.product == 0x27ae
+    }
+    guard matches.count == 1 else {
+      throw PilotError("expected one M27P6S, found \(matches.count)")
+    }
+    return matches[0]
+  }
+  public func configure(_ target: EDID?) throws {
+    if let target {
+      guard target.data[8..<16] == edid.data[8..<16], target.name == edid.name else {
+        throw PilotError("target identity mismatch")
+      }
+      if target.hash == edid.hash {
+        print("already effective")
+        return
+      }
+    }
+    let set = try load(io, "IOAVServiceSetVirtualEDIDMode", Virtual.self)
+    let kr = set(av, target == nil ? 0 : 1, target.map { $0.data as CFData })
+    guard kr == 0 else {
+      throw PilotError(String(format: "SetVirtualEDIDMode IOReturn=0x%08x", kr))
+    }
+    let expected = target?.hash ?? edid.factoryDigest
+    for _ in 0..<24 {
+      Thread.sleep(forTimeInterval: 0.5)
+      guard let current = try? Self.ktc(), current.path == path else { continue }
+      let digest = current.edid.hash
+      if expected.map({ $0 == digest }) ?? (current.edid.capState == false && current.edid.data[8..<16] == edid.data[8..<16]) {
+        print("verified readback sha256=\(digest)")
+        return
+      }
+    }
+    throw PilotError("override call returned success but expected EDID readback timed out")
+  }
+  static func onlineIDs() throws -> [CGDirectDisplayID] {
+    var ids = [CGDirectDisplayID](repeating: 0, count: 32)
+    var n: UInt32 = 0
+    guard CGGetOnlineDisplayList(32, &ids, &n) == .success else {
+      throw PilotError("online list failed")
+    }
+    return Array(ids.prefix(Int(n)))
+  }
+  public static func externalDisplayIDs() throws -> [CGDirectDisplayID] {
+    try onlineIDs().filter { CGDisplayIsBuiltin($0) == 0 }
+  }
+  public func cgID() throws -> CGDirectDisplayID {
+    let matches = try Self.onlineIDs().filter {
+      CGDisplayIsBuiltin($0) == 0 && CGDisplayVendorNumber($0) == edid.vendor
+        && CGDisplayModelNumber($0) == edid.product
+    }
+    guard matches.count == 1 else {
+      throw PilotError("ambiguous/offline CG display for \(edid.name)")
+    }
+    return matches[0]
+  }
+  public func modes() throws -> [CGDisplayMode] {
+    let options = [kCGDisplayShowDuplicateLowResolutionModes as String: true] as CFDictionary
+    return CGDisplayCopyAllDisplayModes(try cgID(), options) as? [CGDisplayMode] ?? []
+  }
+  public func select(_ hz: Double, width: Int? = nil, hidpi: Bool? = nil) throws {
+    let id = try cgID()
+    guard let old = CGDisplayCopyDisplayMode(id) else { throw PilotError("no active mode") }
+    let candidates = try modes().filter {
+      abs($0.refreshRate - hz) < 0.6 && (width == nil || $0.width == width)
+        && (hidpi == nil || ($0.pixelWidth > $0.width) == hidpi)
+    }
+    func rank(_ m: CGDisplayMode) -> Int {
+      if m.width == old.width && m.pixelWidth == old.pixelWidth { return 0 }
+      if m.width == 3840 && m.pixelWidth == 3840 { return 1 }
+      return 2 + abs(m.width - old.width)
+    }
+    guard let mode = candidates.min(by: { rank($0) < rank($1) }) else {
+      throw PilotError("no matching \(hz) Hz mode")
+    }
+    try commit(id, mode)
+  }
+  func commit(_ id: CGDirectDisplayID, _ mode: CGDisplayMode) throws {
+    var config: CGDisplayConfigRef?
+    guard CGBeginDisplayConfiguration(&config) == .success else {
+      throw PilotError("begin configuration failed")
+    }
+    guard CGConfigureDisplayWithDisplayMode(config, id, mode, nil) == .success else {
+      CGCancelDisplayConfiguration(config)
+      throw PilotError("configure mode failed")
+    }
+    let status = CGCompleteDisplayConfiguration(config, .forSession)
+    guard status == .success else { throw PilotError("mode commit rejected: \(status.rawValue)") }
+    for _ in 0..<10 {
+      Thread.sleep(forTimeInterval: 0.3)
+      if CGDisplayCopyDisplayMode(id)?.ioDisplayModeID == mode.ioDisplayModeID { break }
+    }
+    guard CGDisplayCopyDisplayMode(id)?.ioDisplayModeID == mode.ioDisplayModeID else {
+      throw PilotError("requested mode did not become active")
+    }
+    print("requested", Self.describe(mode))
+  }
+  public static func describe(_ m: CGDisplayMode) -> String {
+    String(
+      format: "%dx%d buffer=%dx%d %.3fHz mode=%d", m.width, m.height, m.pixelWidth, m.pixelHeight,
+      m.refreshRate, m.ioDisplayModeID)
+  }
+}
