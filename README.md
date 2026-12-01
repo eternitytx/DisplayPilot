@@ -2,7 +2,7 @@
 
 Mac 搭配 4K 160Hz 电竞屏幕，再接一台 4K 60Hz 副屏，可能遇到副屏无信号、插拔后主屏闪黑，或高刷 HiDPI 下无法开启 HDR。DisplayPilot 是面向 Apple Silicon Mac 的原生菜单栏工具，可读取实际输出时序、导出 EDID，并对已验证的显示器做运行时 EDID 覆写。
 
-**Mac 4K160 双屏实测：** MacBook Pro M4 Pro 搭配 KTC M27P6S 时，将 USB-C EDID 的最高刷新率限到原厂 144 Hz 后，主屏在 2048 × 1152 HiDPI 下实现了 **4K 144 Hz HDR + 副屏 4K 60 Hz**。改为 2304 × 1296 HiDPI 后，同一台 Mac 在 144 Hz 下不提供 HDR，降到 60 Hz 才重新可用。[完整调查：连接顺序、管线分配、HiDPI 和黑屏记录](docs/mac-4k160-dual-display.md)
+**为什么 Mac 认得副屏，副屏却没有画面？** 在一例 M5 MacBook Pro 的 4K 240 Hz 双屏故障中，Apple 工程团队确认，两条显示管线都分给了先接入的主屏，副屏因此无法点亮。本项目在 M4 Pro 搭配 KTC M27P6S 时，调整了主屏在 USB-C 上宣告的 EDID，使它以单管线输出，实测得到 **主屏 4K 144 Hz HDR + 副屏 4K 60 Hz**。M4、M5、M4 Pro 笔记本为什么值得重点关注，以及这些证据能推广到哪里，见[显示管线与双管线合并科普](docs/mac-4k160-dual-display.md)。[Apple 工程师对 M5 案例的说明](https://developer.apple.com/forums/thread/814201)
 
 [直接下载](#下载) · [用自己的 AI 适配](#用自己的-ai-适配)
 
