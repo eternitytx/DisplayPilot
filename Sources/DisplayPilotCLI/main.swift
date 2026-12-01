@@ -66,6 +66,13 @@ do {
     try candidate.data.write(to: URL(fileURLWithPath: args[4]), options: .withoutOverwriting)
     print("Removed detailed timings at", offsets.map { String(format: "0x%04x", $0) }.joined(separator: ", "))
     print("Offline candidate. Other advertised modes require review; pipe allocation is unverified.")
+  case ("candidate", 4):
+    let input = URL(fileURLWithPath: args[2])
+    let report = try Data(contentsOf: URL(fileURLWithPath: args[1]))
+    let result = try file(args[2]).candidate(from: report, filename: input.lastPathComponent)
+    try result.edid.data.write(to: URL(fileURLWithPath: args[3]), options: .withoutOverwriting)
+    print(String(format: "Offline candidate: %.3f Hz, %.3f MHz; removed %d detailed timings.",
+                 result.hz, result.mhz, result.removed.count))
   case ("patch", 3):
     try file(args[1]).cap144().data.write(
       to: URL(fileURLWithPath: args[2]), options: .withoutOverwriting)
@@ -139,7 +146,7 @@ do {
     }
   default:
     throw PilotError(
-      "list | modes [--match NAME_OR_PATH] | dump [--match NAME_OR_PATH] FILE | inspect FILE | filter-displayid/filter-timings IN MAX_HZ MAX_MHZ OUT | patch IN OUT | apply FILE | reset | hz 60|120|144|160 | preset cap144|native160|solo | picture DISPLAY contrast|red|green|blue [VALUE] | daemon EDID | brightness [0-100] | ddc-scan [hex] | hud PERCENT | fix-independent [id]"
+      "list | modes [--match NAME_OR_PATH] | dump [--match NAME_OR_PATH] FILE | inspect FILE | filter-displayid/filter-timings IN MAX_HZ MAX_MHZ OUT | candidate REPORT_JSON EFFECTIVE_BIN OUT | patch IN OUT | apply FILE | reset | hz 60|120|144|160 | preset cap144|native160|solo | picture DISPLAY contrast|red|green|blue [VALUE] | daemon EDID | brightness [0-100] | ddc-scan [hex] | hud PERCENT | fix-independent [id]"
     )
   }
 } catch {

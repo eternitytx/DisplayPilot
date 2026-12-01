@@ -44,6 +44,7 @@ func singlePipeCandidate(_ timing: [String: Any], activeID id: Int) -> [String: 
           let timingID = timing["ID"] as? Int else { return nil }
     let hz = precise / 65536
     var candidate: [String: Any] = ["width":width, "height":height, "hz":hz,
+            "horizontalTotal":ht, "verticalTotal":vt,
             "estimatedPixelMHz":Double(ht) * Double(vt) * hz / 1e6,
             "active":timingID == id, "timingID":timingID]
     // Only join colors explicitly attached to this timing. These are driver codes.
@@ -117,7 +118,7 @@ try visit("IOMobileFramebuffer") { node,path in
     }
     timings.append(row)
 }
-let report: [String:Any] = ["captured":ISO8601DateFormatter().string(from:Date()),"system":ProcessInfo.processInfo.operatingSystemVersionString,"displays":displays,"timings":timings,"notes":notes]
+let report: [String:Any] = ["schemaVersion":2,"captured":ISO8601DateFormatter().string(from:Date()),"system":ProcessInfo.processInfo.operatingSystemVersionString,"displays":displays,"timings":timings,"notes":notes]
 let json = try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys])
 try json.write(to:dir.appendingPathComponent("report.json"))
 var summary = ["DisplayPilot 显示兼容性摘要", ProcessInfo.processInfo.operatingSystemVersionString]

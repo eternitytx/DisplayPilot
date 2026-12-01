@@ -79,6 +79,28 @@ final class TimingCandidateTests: XCTestCase {
     XCTAssertThrowsError(try checked().filteringDisplayTimings(maxHz: 65, maxMHz: 300))
   }
 
+  func testReportCandidateRequiresSameCaptureAndRaster() throws {
+    let source = try input()
+    func report(hash: String, total: Int = 2000, framebuffers: Int = 1) throws -> Data {
+      let mode: [String: Any] = ["width":1920,"height":1080,"horizontalTotal":total,
+                                 "verticalTotal":1100,"hz":60]
+      let fb: [String: Any] = ["edidFile":"effective-1.bin","width":1920,"height":1080,
+                               "singlePipeTimings":[mode]]
+      return try JSONSerialization.data(withJSONObject: [
+        "schemaVersion":2, "displays":[["file":"effective-1.bin","sha256":hash]],
+        "timings":Array(repeating:fb,count:framebuffers),
+      ])
+    }
+    let result = try source.candidate(from: report(hash:source.hash), filename:"effective-1.bin")
+    XCTAssertEqual(result.removed,[284])
+    XCTAssertEqual(result.hz,60)
+    XCTAssertEqual(result.mhz,132)
+    for bad in [try report(hash:"other"), try report(hash:source.hash,total:1999),
+                try report(hash:source.hash,framebuffers:2)] {
+      XCTAssertThrowsError(try source.candidate(from:bad,filename:"effective-1.bin"))
+    }
+  }
+
   func testInvalidLimitsAndEmptyOrUnchangedResult() throws {
     let source = try input()
     for limits in [(Double.nan,200.0),(60.0,Double.infinity),(30.0,300.0),(144.0,300.0)] {
