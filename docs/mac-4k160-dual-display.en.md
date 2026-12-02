@@ -1,37 +1,44 @@
-# My Mac Recognizes the Second Display, So Why Won't It Light Up?
+# Apple Silicon dual-display output: pipe allocation with a high-refresh 4K primary
 
 [简体中文](mac-4k160-dual-display.md) · [English](mac-4k160-dual-display.en.md) · [日本語](mac-4k160-dual-display.ja.md)
 
-Let's start with the Mac mini. With the same M4 Pro chip, a Mac mini can run one display at 4K 240 Hz while running another at 4K 144 Hz. Under the pipeline-allocation model I used in this investigation, the mini has three external display pipelines: the high-refresh main display uses two, which leaves one for an ordinary 4K 60 Hz secondary display sitting next to it. On an M4 Pro MacBook Pro, the same arithmetic gives a different answer. Both pipelines go to the main display, and no matter which port you plug the secondary display into, that won't conjure up a third.
+The M4 Pro Mac mini supports simultaneous output at 4K 240 Hz and 4K 144 Hz. In the allocation model used in this investigation, two pipes serve the high-refresh primary and a third remains available for the secondary. On the M4 Pro MacBook Pro, assigning both external pipes to the primary leaves the secondary detectable but without a path for scanout. [Mac mini display specifications](https://support.apple.com/en-us/149071)
 
-When I ran into the problem, these were the two displays on my desk: a KTC M27P6S at 4K 160 Hz and a Xiaomi monitor at 4K 60 Hz. The KTC went in first over USB-C, and everything was fine. Then I plugged in the Xiaomi. macOS System Information clearly listed its model, but the panel just said "No Signal." What finally pointed me in the right direction was an experiment that needed no tools at all: I unplugged both cables, plugged in the Xiaomi first, then the KTC. Both displays lit up.
+## Affected configurations and reproduction
 
-## Why does plug-in order change the result?
+The investigation identifies M4, M5 and M4 Pro notebooks as the affected group for this specific combination: a 4K 160 Hz primary connected before a 4K 60 Hz secondary. The published notebook configurations reach 4K 240 Hz with one display and 4K 144 Hz per display with two. The observations below are from an M4 Pro MacBook Pro, a KTC M27P6S and a Xiaomi 4K 60 Hz secondary.
 
-When you plug in a display, it first hands the Mac a capability list called EDID, which spells out the resolutions and refresh rates it supports. Once the Mac reads that list, it knows what kind of display it's dealing with. Actually getting the desktop onto the panel is a separate job: the display coprocessor (DCP) inside the chip has to set up the hardware and keep sending every frame to the screen. The hardware path that does this is the display pipeline.
+| Connection sequence | Observed output |
+| --- | --- |
+| Connect the KTC over USB-C, then the Xiaomi | The KTC displays the desktop. macOS identifies the Xiaomi by model, but its panel reports no signal. |
+| Use the same ports and cables, Xiaomi first | Both panels light up. The KTC can run at 144 Hz. |
+| Disconnect and reconnect the Xiaomi while both are active | The KTC sometimes returns to 160 Hz HDR. The reconnected Xiaomi remains blank. |
+| Connect the KTC to built-in HDMI | Both connection orders have produced a picture on both panels. Disconnecting one has also caused both to go blank. |
 
-In my original investigation, I used two parameters to judge how much work one external pipeline can handle: about **1.37 billion pixels per second (1.37 Gpx/s)**, and a maximum width of **6720 pixels**. The KTC's 4K image is 3840 pixels wide, so the rate was what I checked first. 3840 × 2160 × 160 already comes to **1.327 billion active pixels per second** for the visible image alone. Reading the display's stock USB-C EDID and including the horizontal and vertical blanking intervals, the pixel clock for the 160 Hz mode is **1394.55 MHz**. Active pixel rate and a blanking-inclusive clock are two different measurements; when building this configuration, I used roughly 1370 MHz as the cutoff for filtering the stock timings, then checked how many pipelines the driver actually used.
+## Pipe allocation during enumeration
 
-That's my explanation for the plug-in order. When the KTC arrives first, the Mac sees the highest mode it advertises and can combine both pipelines to drive it. When the Xiaomi arrives later, its model can be read, but there's no free pipeline left to send it a picture. Reverse the order, and the Xiaomi takes one pipeline first; when the KTC connects, only one is left to assign, so it runs in a lower mode alongside the secondary display. **Combining pipelines lets one display run higher; the problem is that when the second display shows up, the system doesn't automatically drop the first one a notch and split the two pipelines back apart.**
+The monitor advertises output modes through EDID. Reading EDID establishes its identity. Continuous scanout also requires the display coprocessor (DCP) to allocate a hardware pipe. Pairing allows two pipes to drive one high-specification output.
 
-Unplugging cables also shows traces of this process. With both displays lit, unplugging the Xiaomi sometimes sent the KTC straight back to 160 Hz HDR; plug the Xiaomi back in, and it had no signal again. Switching to the Mac's built-in HDMI, I got both displays working in both orders, but I also saw cases where unplugging one made both go black. Trying a different port is worth it, because the handshake and the modes the display reports can change. Swapping in a Thunderbolt dock with more ports, though, can't add display pipelines to the chip.
+The allocation model explains the USB-C result as follows. When the KTC connects first, its highest advertised timing calls for a pair of pipes. Adding the secondary does not automatically lower the primary's mode and redistribute those pipes. When the 60 Hz secondary connects first, it takes one pipe and the KTC initializes with a mode that fits the remaining pipe. Selecting a refresh rate in Settings changes the active mode. On re-enumeration, the full set of modes advertised by the EDID is available again. The measured pipe counts below were captured after both panels lit up. No simultaneous pipe count was captured during the failure.
 
-## Why did I limit the scope to these three: M4, M5, and M4 Pro?
+## Timing budget for the KTC USB-C input
 
-The problem I'm describing is specifically **an M4, M5, or M4 Pro laptop driving a 4K 160 Hz gaming monitor plus a 4K 60 Hz secondary display**. Three conditions have to hold at once: the machine has two external pipelines; a high-spec single display can combine both; and the gaming monitor's highest advertised mode happens to exceed what a single pipeline can handle. Only when all three stack up does the first display get the chance to take the second display's slot too.
+| Parameter | Value | Role |
+| --- | ---: | --- |
+| Reference active pixel rate per pipe | 1.37 Gpx/s | Pipe budget used in the investigation |
+| Reference width per pipe | 6720 pixels | Physical output width in this case was 3840 pixels |
+| Active pixel rate at 4K 160 Hz | 1.327 Gpx/s | 3840 × 2160 × 160, excluding blanking |
+| Factory 160 Hz pixel clock | 1394.55 MHz | Includes blanking and exceeds the 1370 MHz filter used for this profile |
+| Factory 144 Hz pixel clock | 1332.75 MHz | Falls within the filter and was retained |
 
-Looking across generations makes it easier to see why newer, more powerful machines can run into a problem older ones didn't. According to my investigation, the earlier M1 Pro, in this same setup, gives the main display one pipeline; modes the main display can't reach simply aren't available, and the other pipeline stays free for the secondary display. On M4, M5, and M4 Pro laptops, the single-display ceiling went up, but the external display resources can still be used up by one display. You can see the gap in their published specs: one external display can go up to 4K 240 Hz, while two external displays connected at the same time each go up to 4K 144 Hz. The 160 Hz common on gaming monitors falls right in between. The Mac mini can also combine pipelines, but it has headroom for a second display. That's why I write about **the chip and the form factor together**.
+Active pixel rate counts the visible raster. Pixel clock includes horizontal and vertical blanking. The 1370 MHz filter selected candidate timings for this EDID. Driver readback established the actual allocation.
 
-## What did I end up changing?
+## Runtime override and verification
 
-Lowering the main display's setting in System Settings only changes the mode it's using right now. The next time I unplug the secondary display, the Mac rereads the same KTC saying "I can do 160 Hz." So I moved the change one step earlier: when the Mac reads the capability list, give it a version suited to dual displays.
+DisplayPilot reads the entire EDID for the active input. This KTC USB-C profile contains DisplayID detailed timings beyond byte 256, so changing only the refresh range in the base block leaves high-refresh entries in place. The tool removes timings over budget, retains the factory 4K 144 Hz timing and HDR declaration, recomputes checksums and presents the revised EDID to macOS during re-enumeration. Disabling the runtime override restores the factory mode list. The monitor's EEPROM is never written.
 
-I exported the KTC's complete EDID over USB-C. The high-refresh timings are tucked away in a DisplayID extension after byte 256, so changing only the maximum refresh rate in the base block would miss them. In this configuration, DisplayPilot keeps the stock 4K 144 Hz timing, with a pixel clock of **1332.75 MHz**, removes the timings that exceed the filtering budget, and then uses software to hand this list to macOS temporarily. The EEPROM inside the display isn't touched, and when I want 160 Hz back for single-display use, I can turn the override off.
+The driver reported horizontal and vertical pipe counts of **1**, with no split. The KTC displayed **4K 144 Hz HDR** at a logical desktop size of **2048 × 1152 HiDPI** while the Xiaomi displayed **4K 60 Hz**. With both connected, selecting 2304 × 1296 HiDPI increased the render buffer from 4096 × 2304 to 4608 × 2592. The primary retained its 4K 144 Hz output, but HDR became unavailable. At the same scaling, HDR returned at 60 Hz.
 
-I verified it two ways. First, the driver: the KTC's horizontal and vertical pipeline counts are both **1**, so the output isn't split. Second, the desktop: **main display at 4K 144 Hz HDR, secondary at 4K 60 Hz, both showing a picture**. At this point the main display's desktop space was 2048 × 1152 HiDPI. Later I wanted to fit more on screen and switched to 2304 × 1296. The main display stayed at 4K 144 Hz, but the HDR toggle disappeared. That setting, seemingly just one step larger, means the Mac has to render a desktop of 4608 × 2592 per frame instead of 4096 × 2304. Keeping the larger desktop and dropping to 60 Hz brought HDR back. Once the pipelines are allocated properly, whether scaling, high refresh, and HDR can all coexist still depends on the specific combination.
+To repeat the comparison, keep cables and ports fixed. Capture the primary alone, both displays with the primary connected first, and both with the secondary connected first. Compare the physical timing, driver pipe counts and visible output on both panels before selecting a candidate from that input's EDID. [Local capture and adaptation](../README.en.md#ai-setup)
 
-If your Mac can also read your secondary display but can't light it up, you can start with my original experiment: keep the same ports and cables, and change only the plug-in order. Save a display report for each state, main display alone, with the secondary display connected, and with the order swapped, and note which displays are actually lit in front of you. With a different model, this side-by-side comparison is what's most worth reusing; which timing to keep has to come from reading your own display. [Run these tests with your own AI](../README.en.md#ai-setup)
-
-### Further reading
-
-[Mac mini dual-display specs](https://support.apple.com/en-us/149071) · [M4 / M4 Pro MacBook Pro](https://support.apple.com/en-us/149474) · [M5 MacBook Pro](https://support.apple.com/en-us/149463) · [M4 / M5 MacBook Air](https://support.apple.com/en-us/122212) · [Another dual-display pipeline allocation case](https://developer.apple.com/forums/thread/814201)
+[M4 / M4 Pro MacBook Pro specifications](https://support.apple.com/en-us/149474) · [M5 MacBook Pro specifications](https://support.apple.com/en-us/149463) · [MacBook Air external display support](https://support.apple.com/en-us/122212)
